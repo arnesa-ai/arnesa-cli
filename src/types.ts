@@ -22,6 +22,8 @@ export interface CliIo extends CommandIo {
   runtimeVersion?: (runtime: string) => Promise<string | null>;
   /** Waits between device-login polls; replaced in tests. */
   sleep?: (ms: number) => Promise<void>;
+  /** Budgets of the author-source archive fetch; replaced in tests so a stalled source fails fast. */
+  cardFetch?: { overallBudgetMs?: number; idleTimeoutMs?: number };
 }
 
 export interface Ctx {

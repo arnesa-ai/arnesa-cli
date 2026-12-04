@@ -183,5 +183,10 @@ export const STDIO_TOOLS: readonly McpTool[] = [
   openOnWebTool,
 ];
 
-/** The three tools available over HTTP (AC-34.3, D48). */
-export const HTTP_TOOLS: readonly McpTool[] = [recommendHarnessesTool, getRankTool, openOnWebTool];
+/** The four tools available over HTTP (AC-34.3, D48; R0-22 task 4.2 adds install_harness for cards). */
+export const HTTP_TOOLS: readonly McpTool[] = [
+  recommendHarnessesTool,
+  getRankTool,
+  openOnWebTool,
+  installHarnessTool,
+];

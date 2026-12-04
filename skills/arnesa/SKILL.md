@@ -10,7 +10,7 @@ Arnesa ranks coding-agent harnesses on real, verified runs. A harness is the bun
 ## Choose the access path, in this order
 
 1. **The local CLI** (`arnesa`, from npm) when the user has a shell. It is the only path that can install, and it keeps the project profile on the machine.
-2. **The hosted read-only MCP endpoint** at `https://arnesa.id.vn/mcp` when you have no shell but can reach the network. It reads; it never writes.
+2. **The hosted read-only MCP endpoint** at `https://arnesa.dev/mcp` when you have no shell but can reach the network. It reads; it never writes.
 3. **The REST API** on the same origin when neither of the above is available.
 
 Do not mix paths for one answer. Say which one you used.
@@ -26,7 +26,7 @@ Run `detect` first and show the user the profile it prints. Then run `recommend`
 
 ## With the hosted MCP endpoint
 
-`https://arnesa.id.vn/mcp` is stateless Streamable HTTP, anonymous, read-only, and rate limited per address. It offers exactly three tools:
+`https://arnesa.dev/mcp` is stateless Streamable HTTP, anonymous, read-only, and rate limited per address. It offers exactly three tools:
 
 - `recommend_harnesses` — the profile is passed as arguments
 - `get_rank` — a model, a track, a category and optionally up to five harness slugs

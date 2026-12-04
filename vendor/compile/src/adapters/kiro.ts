@@ -1,0 +1,61 @@
+/** Kiro layout (runtime-compat.yaml, read 2026-11-22). */
+export const kiro = {
+  runtime: 'kiro',
+  tier: 2,
+  adapterVersion: 1,
+  verifiedVersion: '3.5.0',
+  checkedOn: '2026-11-22',
+  entries: [
+    {
+      kind: 'rule',
+      status: 'verified',
+      mode: 'create',
+      format: 'rule-kiro-steering',
+      path: '.kiro/steering/{slug}-{name}.md',
+      source: 'https://kiro.dev/docs/steering',
+      note: 'The source `paths` become `inclusion: fileMatch` with `fileMatchPattern`, else `inclusion: always`.',
+    },
+    {
+      kind: 'skill',
+      status: 'verified',
+      mode: 'create',
+      format: 'skill-dir',
+      path: '.kiro/skills/{name}/',
+      source: 'https://kiro.dev/docs/skills',
+    },
+    {
+      kind: 'subagent',
+      status: 'verified',
+      mode: 'create',
+      format: 'copy-file',
+      path: '.kiro/agents/{name}.md',
+      source: 'https://kiro.dev/docs/custom-agents',
+    },
+    {
+      kind: 'command',
+      status: 'unverified',
+      source: 'https://kiro.dev/docs/custom-agents',
+      note: 'The prompts file format is not stated.',
+    },
+    {
+      kind: 'mcp',
+      status: 'verified',
+      mode: 'merge-json',
+      format: 'mcp-plain-json',
+      path: '.kiro/settings/mcp.json',
+      key: 'mcpServers',
+      source: 'https://kiro.dev/docs/mcp/configuration',
+    },
+    {
+      kind: 'hook',
+      status: 'unverified',
+      source: 'https://kiro.dev/docs/mcp/configuration',
+      note: 'Hooks have their own schema, and the trigger spelling was not read.',
+    },
+    {
+      kind: 'lsp',
+      status: 'unverified',
+      note: 'No project-level LSP file is documented.',
+    },
+  ],
+} as const;

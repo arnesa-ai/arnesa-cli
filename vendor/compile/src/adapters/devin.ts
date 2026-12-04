@@ -1,0 +1,63 @@
+/** Devin layout (runtime-compat.yaml, read 2026-11-22). */
+export const devin = {
+  runtime: 'devin',
+  tier: 2,
+  adapterVersion: 1,
+  verifiedVersion: '3000.14.30821',
+  checkedOn: '2026-11-22',
+  entries: [
+    {
+      kind: 'rule',
+      status: 'verified',
+      mode: 'block',
+      format: 'rule-block',
+      path: 'AGENTS.md',
+      comment: 'html',
+      source: 'https://docs.devin.ai/desktop/cascade/memories',
+      note: 'Path scoping is dropped; the block is written to AGENTS.md.',
+    },
+    {
+      kind: 'skill',
+      status: 'verified',
+      mode: 'create',
+      format: 'skill-dir',
+      path: '.devin/skills/{name}/',
+      source: 'https://docs.devin.ai/desktop/cascade/skills',
+    },
+    {
+      kind: 'subagent',
+      status: 'verified',
+      mode: 'create',
+      format: 'copy-file',
+      path: '.devin/agents/{name}.md',
+      source: 'https://docs.devin.ai/cli/subagents.md',
+      note: 'Read by the Devin CLI; the IDE page lists none.',
+    },
+    {
+      kind: 'command',
+      status: 'absent',
+      source: 'https://docs.devin.ai/desktop/cascade/skills',
+      note: 'skills are the slash commands and workflows are legacy',
+    },
+    {
+      kind: 'mcp',
+      status: 'verified',
+      mode: 'merge-json',
+      format: 'mcp-devin-json',
+      path: '.devin/mcp_config.json',
+      key: 'mcpServers',
+      source: 'https://docs.devin.ai/desktop/cascade/mcp',
+    },
+    {
+      kind: 'hook',
+      status: 'unverified',
+      source: 'https://docs.devin.ai/desktop/cascade/memories',
+      note: 'The project-dir variable was not read.',
+    },
+    {
+      kind: 'lsp',
+      status: 'unverified',
+      note: 'No project-level LSP file is documented.',
+    },
+  ],
+} as const;

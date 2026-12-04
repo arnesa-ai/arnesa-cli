@@ -1,5 +1,5 @@
 import { statSync } from 'node:fs';
-import { delimiter, isAbsolute, join, resolve } from 'node:path';
+import { delimiter, isAbsolute, join, relative, resolve } from 'node:path';
 
 /**
  * The absolute path of a binary found on PATH only. On Windows a bare name is also searched in the
@@ -20,10 +20,16 @@ export function resolveOnPath(
         (env.PATHEXT ?? '.EXE;.CMD;.BAT').toLowerCase().includes(e),
       )
     : [''];
-  const here = resolve(cwd).toLowerCase();
+  const here = resolve(cwd);
+  const key = (p: string) => (windows ? p.toLowerCase() : p);
+  // The project itself or anything under it (`node_modules/.bin`) is not the user's installation.
+  const insideProject = (dir: string) => {
+    const rel = relative(key(here), key(resolve(dir)));
+    return rel === '' || (!rel.startsWith('..') && !isAbsolute(rel));
+  };
   for (const entry of entries) {
     if (!entry || !isAbsolute(entry)) continue;
-    if (resolve(entry).toLowerCase() === here) continue;
+    if (insideProject(entry)) continue;
     for (const extension of extensions) {
       const candidate = join(entry, name + extension);
       try {

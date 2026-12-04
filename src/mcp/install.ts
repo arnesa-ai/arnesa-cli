@@ -27,6 +27,9 @@ import { CompileRequestSchema, CompileResponseSchema, type CompileResponse } fro
 import { redact, sanitizeForDisplay } from './redact';
 import { validateProjectRoot } from './project-root';
 import { buildWebUrl, type InstallHarnessInput, type ToolHandlerExtra } from './tools';
+import { fetchDescriptor, compileCard, cardNotice } from '../install/card';
+import { originNotice } from '../author-source';
+import { DEFAULT_API_URL } from '../build-defaults';
 
 const COMPILE_TIMEOUT_MS = 60_000;
 
@@ -133,34 +136,101 @@ export async function handleInstallMode(
   const client = ctx.client();
   const targetOrigin = extra?.appOrigin ?? client.origin;
 
-  let token: string | null = null;
+  // Try to fetch descriptor first (card path). If not a card, fall back to server compile.
+  const failed = (error: unknown) => ({
+    content: [
+      {
+        type: 'text' as const,
+        text: redact(error instanceof Error ? error.message : String(error)),
+      },
+    ],
+    isError: true as const,
+  });
+  let descriptor: Awaited<ReturnType<typeof fetchDescriptor>>;
   try {
-    token = await credential(ctx);
-  } catch {
-    // Continue without token
-  }
-
-  let response: CompileResponse;
-  try {
-    response = await client.request('POST', '/api/v1/local/compile', {
-      token: token ?? undefined,
-      body: { slug, runtime, cliVersion: ctx.io.version },
-      schema: CompileResponseSchema,
-      timeoutMs: COMPILE_TIMEOUT_MS,
-    });
+    descriptor = await fetchDescriptor(client, slug);
   } catch (error) {
-    if (error instanceof ApiError && error.code === 'PAID_HARNESS') {
-      const studioUrl = buildWebUrl(targetOrigin, { kind: 'harness', id: slug });
-      return {
-        content: [{ type: 'text', text: redact(`PAID_HARNESS: ${error.message} ${studioUrl}`) }],
-        isError: true,
-      };
+    return failed(error);
+  }
+  let response: CompileResponse | null = null;
+  let delivery: 'author_source' | undefined;
+  const cardNoticeLines: string[] = [];
+
+  if (descriptor) {
+    const origin = originNotice(client.origin, DEFAULT_API_URL);
+    if (origin) {
+      cardNoticeLines.unshift(origin);
     }
-    const message = error instanceof Error ? error.message : String(error);
-    return {
-      content: [{ type: 'text', text: redact(message) }],
-      isError: true,
-    };
+    let card: Awaited<ReturnType<typeof compileCard>>;
+    try {
+      card = await compileCard(descriptor, { slug, wanted, runtime, io: ctx.io });
+    } catch (error) {
+      return failed(error);
+    }
+    for (const line of cardNotice(card)) {
+      cardNoticeLines.push(line);
+    }
+    response = card.response;
+    delivery = 'author_source';
+  } else {
+    let token: string | null = null;
+    try {
+      token = await credential(ctx);
+    } catch {
+      // Continue without token
+    }
+
+    try {
+      response = await client.request('POST', '/api/v1/local/compile', {
+        token: token ?? undefined,
+        body: { slug, runtime, cliVersion: ctx.io.version },
+        schema: CompileResponseSchema,
+        timeoutMs: COMPILE_TIMEOUT_MS,
+      });
+    } catch (error) {
+      if (error instanceof ApiError && error.code === 'PAID_HARNESS') {
+        const studioUrl = buildWebUrl(targetOrigin, { kind: 'harness', id: slug });
+        return {
+          content: [{ type: 'text', text: redact(`PAID_HARNESS: ${error.message} ${studioUrl}`) }],
+          isError: true,
+        };
+      }
+      if (error instanceof ApiError && error.code === 'AUTHOR_SOURCE_ONLY') {
+        // Harness turned into a card between descriptor check and compile; retry descriptor
+        try {
+          descriptor = await fetchDescriptor(client, slug);
+        } catch (retryError) {
+          return failed(retryError);
+        }
+        if (!descriptor) {
+          return {
+            content: [{ type: 'text', text: redact(messages.cardNotInstallable) }],
+            isError: true,
+          };
+        }
+        const origin = originNotice(client.origin, DEFAULT_API_URL);
+        if (origin) {
+          cardNoticeLines.unshift(origin);
+        }
+        let card: Awaited<ReturnType<typeof compileCard>>;
+        try {
+          card = await compileCard(descriptor, { slug, wanted, runtime, io: ctx.io });
+        } catch (retryError) {
+          return failed(retryError);
+        }
+        for (const line of cardNotice(card)) {
+          cardNoticeLines.push(line);
+        }
+        response = card.response;
+        delivery = 'author_source';
+      } else {
+        const message = error instanceof Error ? error.message : String(error);
+        return {
+          content: [{ type: 'text', text: redact(message) }],
+          isError: true,
+        };
+      }
+    }
   }
 
   // Response integrity checks
@@ -287,8 +357,15 @@ export async function handleInstallMode(
   const summaryLines: string[] = [
     `Project root: ${projectRoot}`,
     `Install harness ${safeName} (${safeSlug}@${safeVersion}) for runtime ${safeRuntime}:`,
-    'Files to be written:',
   ];
+  // For cards, include the notice before the file list (spec: notice appears in confirmation)
+  if (delivery === 'author_source') {
+    for (const line of cardNoticeLines) {
+      summaryLines.push(line);
+    }
+    summaryLines.push(''); // blank line before file list
+  }
+  summaryLines.push('Files to be written:');
   for (const path of allPaths) {
     const fAll = allFilesMap.get(path);
     const fNone = noneFilesMap.get(path);
@@ -459,6 +536,7 @@ export async function handleInstallMode(
       runtime: response.runtime,
       adapterVersion: response.adapterVersion,
       manifestHash: response.manifestHash,
+      ...(delivery ? { delivery } : {}),
       files: records,
       createdDirs: tx.createdDirectories(),
       commands: [...allowed].sort(),

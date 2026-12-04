@@ -1,0 +1,61 @@
+/** Cursor layout (runtime-compat.yaml, verified 2026-11-04; the CLI version is not verified). */
+export const cursor = {
+  runtime: 'cursor',
+  tier: 2,
+  adapterVersion: 1,
+  verifiedVersion: null,
+  checkedOn: '2026-11-04',
+  entries: [
+    {
+      kind: 'rule',
+      status: 'verified',
+      mode: 'create',
+      format: 'rule-mdc',
+      path: '.cursor/rules/{slug}-{name}.mdc',
+      source: 'https://cursor.com/docs/context/rules',
+      note: 'A plain .md file in rules/ is ignored, so the rule is written as .mdc.',
+    },
+    {
+      kind: 'skill',
+      status: 'verified',
+      mode: 'create',
+      format: 'skill-dir',
+      path: '.cursor/skills/{name}/',
+      source: 'https://cursor.com/docs/context/skills',
+    },
+    {
+      kind: 'subagent',
+      status: 'verified',
+      mode: 'create',
+      format: 'copy-file',
+      path: '.cursor/agents/{name}.md',
+      source: 'https://cursor.com/docs/context/subagents',
+    },
+    {
+      kind: 'command',
+      status: 'verified',
+      mode: 'create',
+      format: 'body-file',
+      path: '.cursor/commands/{name}.md',
+      source: 'https://cursor.com/changelog/1-6',
+      note: 'Only the 1.6 changelog states the path; commands are plain markdown, so the frontmatter is dropped.',
+    },
+    {
+      kind: 'mcp',
+      status: 'unverified',
+      source: 'https://cursor.com/docs/mcp',
+      note: 'Path and key are known (.cursor/mcp.json, mcpServers); the entry schema was not read.',
+    },
+    {
+      kind: 'hook',
+      status: 'unverified',
+      source: 'https://cursor.com/docs/hooks',
+      note: 'The entry schema was not compared with the Claude one.',
+    },
+    {
+      kind: 'lsp',
+      status: 'unverified',
+      note: 'No LSP configuration found.',
+    },
+  ],
+} as const;

@@ -2,25 +2,36 @@ import { execFile } from 'node:child_process';
 import { needsShell, resolveOnPath } from './which';
 
 /** The command that prints each runtime's version; only runtimes with a known binary are checked. */
-const BINARIES: Record<string, string> = {
-  'claude-code': 'claude',
-  codex: 'codex',
-  opencode: 'opencode',
-  gemini: 'gemini',
+const BINARIES: Record<string, { bin: string; args: string[] }> = {
+  'claude-code': { bin: 'claude', args: ['--version'] },
+  codex: { bin: 'codex', args: ['--version'] },
+  opencode: { bin: 'opencode', args: ['--version'] },
+  gemini: { bin: 'gemini', args: ['--version'] },
+  hermes: { bin: 'hermes', args: ['--version'] },
+  pi: { bin: 'pi', args: ['-v'] },
+  cline: { bin: 'cline', args: ['-V'] },
+  dsh: { bin: 'dsh', args: ['--version'] },
+  devin: { bin: 'devin', args: ['--version'] },
+  omp: { bin: 'omp', args: ['--version'] },
+  qwen: { bin: 'qwen', args: ['--version'] },
+  kilo: { bin: 'kilo', args: ['--version'] },
+  zcode: { bin: 'zcode', args: ['--version'] },
+  amp: { bin: 'amp', args: ['version'] },
+  kiro: { bin: 'kiro-cli', args: ['--version'] },
 };
 
 /** The installed version of a runtime, or null when it is not installed or cannot be read. */
 export function installedVersion(runtime: string): Promise<string | null> {
-  const bin = BINARIES[runtime];
-  if (!bin) return Promise.resolve(null);
+  const entry = BINARIES[runtime];
+  if (!entry) return Promise.resolve(null);
   // PATH only, never the project directory: a planted binary in a cloned repository must not run.
-  const path = resolveOnPath(bin);
+  const path = resolveOnPath(entry.bin);
   if (!path) return Promise.resolve(null);
   const shell = needsShell(path);
   return new Promise((resolve) => {
     execFile(
       shell ? `"${path}"` : path,
-      ['--version'],
+      entry.args,
       { timeout: 3000, windowsHide: true, shell },
       (error, stdout) =>
         resolve(error ? null : (/\d+\.\d+\.\d+/.exec(String(stdout))?.[0] ?? null)),

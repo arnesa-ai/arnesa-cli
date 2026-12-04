@@ -12,12 +12,9 @@ import { runRate } from './commands/rate';
 import { runMcp } from './mcp/stdio';
 import type { Keychain } from './keychain';
 import { commandHelp, messages } from './messages';
+import { DEFAULT_API_URL } from './build-defaults';
 
-/** The default API origin, injected at build time from `ARNESA_PUBLIC_API_URL` (D55: no domain in source). */
-declare const __ARNESA_API_URL__: string | undefined;
-
-/** Build-time default; empty when the bundle was made without `ARNESA_PUBLIC_API_URL`. Override with `--api` or `ARNESA_API_URL`. */
-export const DEFAULT_API_URL = typeof __ARNESA_API_URL__ === 'string' ? __ARNESA_API_URL__ : '';
+export { DEFAULT_API_URL };
 
 type Command = (args: readonly string[], ctx: Ctx) => Promise<number> | number;
 

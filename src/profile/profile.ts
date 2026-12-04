@@ -53,6 +53,23 @@ const RUNTIME_MARKERS: [string, string][] = [
   ['.cursor', 'cursor'],
   ['.cursorrules', 'cursor'],
   ['.github/copilot-instructions.md', 'copilot'],
+  ['.clinerules', 'cline'],
+  ['.cline', 'cline'],
+  ['.devin', 'devin'],
+  ['.windsurf', 'devin'],
+  ['.windsurfrules', 'devin'],
+  ['.kilo', 'kilo'],
+  ['.kilocode', 'kilo'],
+  ['.kiro', 'kiro'],
+  ['.qwen', 'qwen'],
+  ['QWEN.md', 'qwen'],
+  ['.amp', 'amp'],
+  ['.zcode', 'zcode'],
+  ['.pi', 'pi'],
+  ['.omp', 'omp'],
+  ['.dsh', 'dsh'],
+  ['.hermes', 'hermes'],
+  ['.hermes.md', 'hermes'],
 ];
 
 const baseName = (path: string) => path.slice(path.lastIndexOf('/') + 1);

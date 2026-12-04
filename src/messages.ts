@@ -94,6 +94,33 @@ export const messages = {
   scanMismatch: 'The scan result is for different content than the files. Nothing was written.',
   manifestMismatch: 'The file list does not match its checksum. Nothing was written.',
   unsafeResponse: 'The files from the server failed the safety checks. Nothing was written.',
+  // A card: the files come from the author's repository, and every failure has a fixed code.
+  cardNoticeIntro:
+    "Arnesa does not host this harness: the files come from the author's repository at the pinned commit.",
+  cardNoticeLine: (label: string, value: string) => `  ${label.padEnd(9)} ${value}`,
+  cardNoticeList: (count: number, names: readonly string[]) =>
+    count === 0 ? '0' : `${count} (${names.join(', ')})`,
+  noLicence: 'No licence',
+  cardNotInstallable:
+    'This harness cannot be installed: it is not published, or its scan is not final. Nothing was written.',
+  cardNotScanned:
+    'The scan of this harness is not final, so it cannot be installed. Nothing was written.',
+  cardUnavailable:
+    'The source of this harness is unavailable right now (a re-scan is pending). Nothing was written.',
+  cardWithdrawn: 'This harness was withdrawn by its author, so it cannot be installed.',
+  cardOutdated:
+    'This harness needs a newer version of arnesa. Update arnesa, then try again. Nothing was written.',
+  cardSourceGone: (repoUrl: string) =>
+    `The author's repository (${repoUrl}) no longer answers: the repository or the pinned commit is gone. Arnesa does not hold a copy of this harness. Nothing was written.`,
+  cardRateLimited: (seconds: number | null) =>
+    seconds === null
+      ? 'GitHub is rate-limiting the download of this harness. Try again later. Nothing was written.'
+      : `GitHub is rate-limiting the download of this harness. Try again in ${seconds} seconds. Nothing was written.`,
+  cardTimeout: "The author's repository did not answer in time. Nothing was written.",
+  cardUnsafe:
+    "The archive or the descriptor from the author's repository failed the safety checks. Nothing was written.",
+  cardHashMismatch: 'The repository no longer matches what Arnesa scanned. Nothing was written.',
+  cardTooLarge: 'This harness is larger than the install limit. Nothing was written.',
   newerRuntime: (runtime: string, have: string, verified: string) =>
     `Your ${runtime} (${have}) is newer than the version this layout was checked against (${verified}). The files may need adjusting.`,
   installHeader: (name: string, version: string, runtime: string) =>
@@ -105,6 +132,17 @@ export const messages = {
   commandSkipped: (id: string) => `Skipped ${id}. Re-run with --allow ${id} to install it.`,
   installed: (name: string, count: number) => `Installed ${name}: ${count} file(s) written.`,
   someSkipped: (count: number) => `${count} item(s) were skipped; see the plan above.`,
+  hintAmp: 'Amp will not run an MCP server until you approve it: amp mcp approve <name>.',
+  hintQwen: 'Qwen Code loads these rules and settings only in a trusted folder.',
+  hintKiro: 'Kiro loads these workspace files only after you trust the workspace.',
+  hintPi:
+    'Pi needs project trust; in non-interactive runs project skills stay inert unless defaultProjectTrust is always.',
+  hintZcode: 'Z Code reads the MCP entry only when features.mcp is enabled.',
+  hintOmp:
+    'Oh My Pi also reads .claude/ and .agents/; a skill present in several places may load twice.',
+  hintDsh: 'DeepSeek Harness is a developer preview and may change layout between releases.',
+  hintHermes:
+    'Run hermes skills trust in this repo; a .hermes.md or AGENTS.override.md hides the AGENTS.md block.',
   removeUsage: 'Usage: arnesa remove <harness> [--yes]',
   notInstalled: (slug: string) => `${slug} is not installed in this project.`,
   editedIntro: 'These files changed since the install:',
@@ -200,6 +238,8 @@ export const commandHelp: Record<string, readonly string[]> = {
     '',
     'Options:',
     '  --runtime <id>   The runtime to install for (taken from the project profile when omitted)',
+    '                   One of: claude-code, codex, opencode, antigravity, copilot, cursor, gemini,',
+    '                   hermes, pi, cline, dsh, devin, omp, qwen, kilo, zcode, amp, kiro',
     '  --yes            Write the files without asking',
     '  --allow <id>     Also install the command gate named <id> (repeatable)',
     '  --json           Print the result as one JSON document',

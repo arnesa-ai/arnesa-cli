@@ -1,0 +1,60 @@
+/** Z Code layout (runtime-compat.yaml, read 2026-11-22). */
+export const zcode = {
+  runtime: 'zcode',
+  tier: 2,
+  adapterVersion: 1,
+  verifiedVersion: '3.19.1',
+  checkedOn: '2026-11-22',
+  entries: [
+    {
+      kind: 'rule',
+      status: 'verified',
+      mode: 'block',
+      format: 'rule-block',
+      path: 'AGENTS.md',
+      comment: 'html',
+      source: 'https://github.com/zai-org/ZCode',
+    },
+    {
+      kind: 'skill',
+      status: 'verified',
+      mode: 'create',
+      format: 'skill-dir',
+      path: '.zcode/skills/{name}/',
+      source: 'https://github.com/zai-org/ZCode',
+    },
+    {
+      kind: 'subagent',
+      status: 'absent',
+      source: 'https://github.com/zai-org/ZCode',
+      note: 'workspace-level agents are not available yet',
+    },
+    {
+      kind: 'command',
+      status: 'unverified',
+      source: 'https://github.com/zai-org/ZCode',
+      note: 'The project command path is not documented.',
+    },
+    {
+      kind: 'mcp',
+      status: 'verified',
+      mode: 'merge-json',
+      format: 'mcp-zcode-json',
+      path: '.zcode/config.json',
+      key: 'mcp',
+      source: 'https://github.com/zai-org/ZCode',
+      note: 'Needs features.mcp enabled.',
+    },
+    {
+      kind: 'hook',
+      status: 'unverified',
+      source: 'https://zcode.z.ai/en/docs',
+      note: 'The docs say project-level hooks are ignored; not confirmed on a real install.',
+    },
+    {
+      kind: 'lsp',
+      status: 'unverified',
+      note: 'No project-level LSP file is documented.',
+    },
+  ],
+} as const;

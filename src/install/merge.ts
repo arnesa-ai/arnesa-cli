@@ -1,5 +1,7 @@
 import { createHash } from 'node:crypto';
 import { z } from 'zod';
+import { EXIT } from '../exit';
+import { ApiError } from '../http';
 import { canonicalJson } from '../profile';
 
 const sha256 = (data: string) => createHash('sha256').update(data).digest('hex');
@@ -96,6 +98,21 @@ type Json = Record<string, unknown>;
 const isObject = (v: unknown): v is Json => !!v && typeof v === 'object' && !Array.isArray(v);
 const same = (a: unknown, b: unknown) => canonicalJson(a) === canonicalJson(b);
 
+const FORBIDDEN_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
+
+/** Refuses a key that could reach Object.prototype anywhere in a wire value. */
+function assertSafeKeys(value: unknown): void {
+  if (!value || typeof value !== 'object') return;
+  for (const [k, v] of Object.entries(value)) {
+    if (FORBIDDEN_KEYS.has(k)) {
+      throw new ApiError(`refused a merge key named ${k}`, EXIT.refused, 'UNSAFE_RESPONSE', {
+        key: k,
+      });
+    }
+    assertSafeKeys(v);
+  }
+}
+
 export interface JsonMerged {
   text: string;
   added: Added[];
@@ -112,7 +129,7 @@ function mergeInto(
   conflicts: string[],
 ) {
   const here = [...path, key];
-  if (!(key in parent)) {
+  if (!Object.hasOwn(parent, key)) {
     parent[key] = structuredClone(value);
     out.added.push({ kind: 'key', path: here, sha256: sha256(canonicalJson(value)) });
     return;
@@ -141,6 +158,7 @@ export function mergeJson(
   key: string,
   value: Json,
 ): { merged: JsonMerged; conflicts: string[] } | { unreadable: string } {
+  assertSafeKeys({ [key]: value });
   let doc: Json = {};
   if (existing !== null && existing.trim() !== '') {
     try {
@@ -153,7 +171,7 @@ export function mergeJson(
   }
   const out: JsonMerged = { text: '', added: [], createdContainers: [] };
   const conflicts: string[] = [];
-  if (!(key in doc)) {
+  if (!Object.hasOwn(doc, key)) {
     doc[key] = {};
     out.createdContainers.push([key]);
   } else if (!isObject(doc[key])) {
@@ -170,7 +188,7 @@ export function mergeJson(
 const walk = (doc: Json, path: string[]): { parent: Json | unknown[]; key: string } | null => {
   let node: unknown = doc;
   for (const step of path.slice(0, -1)) {
-    if (!isObject(node) || !(step in node)) return null;
+    if (!isObject(node) || !Object.hasOwn(node, step)) return null;
     node = node[step];
   }
   const key = path.at(-1);
@@ -205,7 +223,7 @@ export function unmergeJson(
     if (entry.kind === 'key') {
       const spot = walk(doc, entry.path);
       const key = entry.path.at(-1) as string;
-      if (!spot || !(key in spot.parent)) continue;
+      if (!spot || !Object.hasOwn(spot.parent, key)) continue;
       const value = (spot.parent as Json)[key];
       if (sha256(canonicalJson(value)) === entry.sha256) delete (spot.parent as Json)[key];
       else modified.push(entry.path.join('.'));

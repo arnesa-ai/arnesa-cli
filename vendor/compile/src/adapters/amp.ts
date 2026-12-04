@@ -1,0 +1,60 @@
+/** Amp layout (runtime-compat.yaml, read 2026-11-22). */
+export const amp = {
+  runtime: 'amp',
+  tier: 2,
+  adapterVersion: 1,
+  verifiedVersion: null,
+  checkedOn: '2026-11-22',
+  entries: [
+    {
+      kind: 'rule',
+      status: 'verified',
+      mode: 'block',
+      format: 'rule-block',
+      path: 'AGENTS.md',
+      comment: 'html',
+      source: 'https://ampcode.com/docs/customize/agents-md',
+    },
+    {
+      kind: 'skill',
+      status: 'verified',
+      mode: 'create',
+      format: 'skill-dir',
+      path: '.agents/skills/{name}/',
+      source: 'https://ampcode.com/docs/customize/skills',
+    },
+    {
+      kind: 'subagent',
+      status: 'absent',
+      source: 'https://ampcode.com/docs/customize/skills',
+      note: 'subagents are plugin code',
+    },
+    {
+      kind: 'command',
+      status: 'absent',
+      source: 'https://ampcode.com/docs/customize/skills',
+      note: 'custom commands were removed and skills replace them',
+    },
+    {
+      kind: 'mcp',
+      status: 'verified',
+      mode: 'merge-json',
+      format: 'mcp-plain-json-env',
+      path: '.amp/settings.json',
+      key: 'amp.mcpServers',
+      source: 'https://ampcode.com/docs/customize/mcp',
+      note: 'Each server needs `amp mcp approve <name>`.',
+    },
+    {
+      kind: 'hook',
+      status: 'absent',
+      source: 'https://ampcode.com/docs/customize/skills',
+      note: 'hooks are plugin code',
+    },
+    {
+      kind: 'lsp',
+      status: 'unverified',
+      note: 'No project-level LSP file is documented.',
+    },
+  ],
+} as const;

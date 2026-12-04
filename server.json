@@ -3,7 +3,7 @@
   "name": "io.github.arnesa-ai/arnesa",
   "title": "Arnesa",
   "description": "Verified harness rankings and local setup recommendations for AI coding agents.",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "repository": {
     "url": "https://github.com/arnesa-ai/arnesa-cli",
     "source": "github"
@@ -12,7 +12,7 @@
     {
       "registryType": "npm",
       "identifier": "arnesa",
-      "version": "0.2.0",
+      "version": "0.3.0",
       "runtimeHint": "npx",
       "transport": {
         "type": "stdio"

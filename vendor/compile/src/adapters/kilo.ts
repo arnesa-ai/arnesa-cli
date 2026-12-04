@@ -1,0 +1,60 @@
+/** Kilo Code layout (runtime-compat.yaml, read 2026-11-22). */
+export const kilo = {
+  runtime: 'kilo',
+  tier: 2,
+  adapterVersion: 1,
+  verifiedVersion: '7.8.32',
+  checkedOn: '2026-11-22',
+  entries: [
+    {
+      kind: 'rule',
+      status: 'unverified',
+      source: 'https://kilo.ai/docs/customize/custom-rules',
+      note: 'The custom-rules page does not name AGENTS.md; unconfirmed on a real install.',
+    },
+    {
+      kind: 'skill',
+      status: 'verified',
+      mode: 'create',
+      format: 'skill-dir',
+      path: '.kilo/skills/{name}/',
+      source: 'https://kilo.ai/docs/customize/skills',
+    },
+    {
+      kind: 'subagent',
+      status: 'verified',
+      mode: 'create',
+      format: 'copy-file',
+      path: '.kilo/agents/{name}.md',
+      source: 'https://kilo.ai/docs/customize/custom-subagents',
+    },
+    {
+      kind: 'command',
+      status: 'verified',
+      mode: 'create',
+      format: 'copy-file',
+      path: '.kilo/commands/{name}.md',
+      source: 'https://kilo.ai/docs/customize/workflows',
+    },
+    {
+      kind: 'mcp',
+      status: 'verified',
+      mode: 'merge-json',
+      format: 'mcp-opencode-json',
+      path: '.kilo/kilo.json',
+      key: 'mcp',
+      source: 'https://kilo.ai/docs/automate/mcp/using-in-cli',
+    },
+    {
+      kind: 'hook',
+      status: 'absent',
+      source: 'https://kilo.ai/docs/customize/custom-rules',
+      note: 'hooks are TypeScript plugins only',
+    },
+    {
+      kind: 'lsp',
+      status: 'unverified',
+      note: 'No project-level LSP file is documented.',
+    },
+  ],
+} as const;

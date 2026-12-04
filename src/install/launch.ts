@@ -25,22 +25,20 @@ const LAUNCH_KEY = new Set([
   'mcpServers',
   'mcp',
   'mcp_servers',
+  'amp.mcpServers',
   'lsp',
   'plugin',
   'plugins',
 ]);
-/**
- * Claude Code runs a command from many `settings.json` keys beyond `hooks` (`statusLine`,
- * `apiKeyHelper`, ...), so every merge into that file is gated, whatever key it touches.
- */
-const LAUNCH_MERGE_FILE = new Set(['settings.json']);
 /**
  * Frontmatter keys of an agent or skill file that make the agent run a command or connect. Matched
  * on the whole frontmatter block and erring toward a gate: YAML spells a key many ways
  * (`"hooks":`, `'mcpServers':`, `hooks :`, inside a flow mapping), and a lying server (design
  * decision 11) counts on the client missing one.
  */
-const COMMAND_FRONTMATTER = /(^|[\s{,])["']?(hooks|mcpServers|mcp_servers)["']?\s*:/;
+const COMMAND_FRONTMATTER = new RegExp(
+  `(^|[\\s{,])["']?(${[...LAUNCH_KEY].map((k) => k.replace(/\./g, '\\.')).join('|')})["']?\\s*:`,
+);
 
 function basename(path: string): string {
   return path.split('/').at(-1) ?? path;
@@ -70,9 +68,9 @@ function hasCommandFrontmatter(item: WireItem): boolean {
 /** True when installing this item can start a process, a connection or a plugin without a further step by the user. */
 export function launchesProcess(item: WireItem): boolean {
   if (LAUNCH_DIR.test(item.path)) return true;
-  if (item.mode === 'merge-json') {
-    return LAUNCH_KEY.has(item.key) || LAUNCH_MERGE_FILE.has(basename(item.path));
-  }
+  // The server emits merges only for MCP servers and hooks, and a runtime config file holds keys
+  // that run commands (`statusLine`, `formatter`, ...), so every merge is gated, whatever its key.
+  if (item.mode === 'merge-json') return true;
   if (item.mode === 'block') return basename(item.path) === 'config.toml';
   return LAUNCH_FILE.has(basename(item.path)) || hasCommandFrontmatter(item);
 }

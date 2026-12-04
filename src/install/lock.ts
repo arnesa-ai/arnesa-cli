@@ -54,6 +54,12 @@ export const InstallRecordSchema = z.strictObject({
   runtime: z.string(),
   adapterVersion: z.number(),
   manifestHash: z.string(),
+  /**
+   * Present only for a card (D67): the files came from the author's repository, not from Arnesa.
+   * The lock version stays 1; a client that predates this field refuses the whole file as invalid,
+   * which is the safe answer for a lock it cannot fully understand.
+   */
+  delivery: z.literal('author_source').optional(),
   files: z.array(FileRecordSchema),
   /** Directories the install created, in creation order; removal deletes them when empty. */
   createdDirs: z.array(z.string()),

@@ -5,7 +5,7 @@ The command line client for Arnesa, the independent benchmark for AI coding-agen
 ```sh
 npx arnesa detect      # print the profile of this project (nothing leaves your machine)
 npx arnesa recommend   # ask Arnesa which verified harnesses fit this profile
-npx arnesa install <slug>
+npx arnesa install <slug> [--runtime <id>]
 npx arnesa remove <slug>
 npx arnesa doctor      # scan your agent configuration files
 npx arnesa login       # sign in with a device code
@@ -19,6 +19,10 @@ Requires Node.js 22 or newer.
 - `recommend` and `install` send a closed-vocabulary profile (languages, frameworks, runtimes), never file names or contents.
 - `doctor` lists the agent configuration files it would upload, asks first, and uploads only those. It never uploads source code, `.env` files or credential files. Uploaded files are deleted after the scan, within one hour at most.
 - Your token is kept in the operating system keychain, never in a file.
+
+## Runtimes for `install`
+
+`--runtime <id>` takes one of: `claude-code`, `codex`, `opencode`, `antigravity`, `copilot`, `cursor`, `gemini`, `hermes`, `pi`, `cline`, `dsh`, `devin`, `omp`, `qwen`, `kilo`, `zcode`, `amp`, `kiro`. When it is omitted the runtime comes from the project profile. Coverage differs per runtime and per component kind; `arnesa install` lists every component it cannot write and why.
 
 ## Safety of `install`
 

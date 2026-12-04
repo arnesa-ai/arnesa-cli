@@ -35,7 +35,15 @@ await build({
   platform: 'node',
   target: 'node22',
   format: 'esm',
-  banner: { js: '#!/usr/bin/env node' },
+  banner: {
+    // `yaml` resolves to its CJS build (its exports map has no `import` condition), and that build
+    // calls require('process'); esbuild's ESM shim throws unless a real `require` is in scope.
+    js: [
+      '#!/usr/bin/env node',
+      "import { createRequire } from 'node:module';",
+      'const require = createRequire(import.meta.url);',
+    ].join('\n'),
+  },
   define: {
     __ARNESA_VERSION__: JSON.stringify(pkg.version),
     __ARNESA_API_URL__: JSON.stringify(apiUrl),

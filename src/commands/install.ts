@@ -1,5 +1,5 @@
 import { EXIT } from '../exit';
-import { ApiError } from '../http';
+import { ApiError, type HttpClient } from '../http';
 import { diskProblem, commitWrites, newInstallId, responseProblems } from '../install/safe-write';
 import {
   LockError,
@@ -10,6 +10,7 @@ import {
   type InstallRecord,
 } from '../install/lock';
 import { buildPlan, manifestHashOf, type Plan } from '../install/plan';
+import { hintFor } from '../install/hints';
 import { isNewer } from '../install/runtime';
 import { messages } from '../messages';
 import { detectProfile } from '../profile';
@@ -17,10 +18,43 @@ import { confirm } from '../prompt';
 import type { Ctx } from '../types';
 import { withClientGates } from '../install/launch';
 import { CompileRequestSchema, CompileResponseSchema, type CompileResponse } from '../wire';
+import { originNotice } from '../author-source';
+import { DEFAULT_API_URL } from '../build-defaults';
+import { cardNotice, compileCard, fetchDescriptor, oneLine } from '../install/card';
+import { sanitizeForDisplay } from '../mcp/redact';
 import { credential } from './auth';
 import { reportSetup } from './events';
 
 const COMPILE_TIMEOUT_MS = 60_000;
+
+/** The server compile path; `null` means the server answered that this harness is a card. */
+async function compileOnServer(
+  http: HttpClient,
+  ctx: Ctx,
+  slug: string,
+  runtime: string,
+): Promise<CompileResponse | null> {
+  try {
+    return await http.request('POST', '/api/v1/local/compile', {
+      token: await credential(ctx),
+      body: { slug, runtime, cliVersion: ctx.io.version },
+      schema: CompileResponseSchema,
+      timeoutMs: COMPILE_TIMEOUT_MS,
+    });
+  } catch (error) {
+    if (error instanceof ApiError && error.code === 'PAID_HARNESS') {
+      const link = studioLink(error.details, http.origin);
+      throw new ApiError(
+        link ? `${error.message} ${link}` : error.message,
+        EXIT.refused,
+        error.code,
+        error.details,
+      );
+    }
+    if (error instanceof ApiError && error.code === 'AUTHOR_SOURCE_ONLY') return null;
+    throw error;
+  }
+}
 
 /** A link to Studio is printed only when it points at the server the CLI is talking to. */
 function studioLink(details: unknown, origin: string): string | null {
@@ -51,21 +85,26 @@ function planLines(plan: Plan, response: CompileResponse): string[] {
     messages.installHeader(response.harness.name, response.harness.version, response.runtime),
   ];
   for (const p of plan.items) {
-    const where = p.item.path + (p.item.mode === 'create' ? '' : ` (${p.item.mode})`);
-    lines.push(`  ${p.action.padEnd(9)} ${where}${p.note ? `  - ${p.note}` : ''}`);
+    const where = oneLine(p.item.path) + (p.item.mode === 'create' ? '' : ` (${p.item.mode})`);
+    lines.push(`  ${p.action.padEnd(9)} ${where}${p.note ? `  - ${oneLine(p.note)}` : ''}`);
   }
   for (const file of plan.files) {
-    if (file.diff.length > 0) lines.push('', ...file.diff);
+    if (file.diff.length > 0) lines.push('', ...file.diff.map((l) => sanitizeForDisplay(l)));
   }
   const gates = gatesOf(response);
   if (gates.size > 0) {
     lines.push('', messages.gatesIntro);
     for (const [id, gate] of gates) {
-      lines.push(`  ${id}  (${gate.path})`, ...gate.commands.map((c) => `      ${c}`));
+      lines.push(
+        `  ${oneLine(id)}  (${oneLine(gate.path)})`,
+        ...gate.commands.map((c) => `      ${oneLine(c)}`),
+      );
     }
   }
   for (const n of response.notices) {
-    lines.push(`  not installed: ${n.kind}${n.component ? ` ${n.component}` : ''}: ${n.message}`);
+    lines.push(
+      `  not installed: ${n.kind}${n.component ? ` ${oneLine(n.component)}` : ''}: ${oneLine(n.message)}`,
+    );
   }
   return lines;
 }
@@ -101,26 +140,30 @@ export async function runInstall(_args: readonly string[], ctx: Ctx): Promise<nu
     );
 
   const http = ctx.client();
-  let response: CompileResponse;
-  try {
-    response = await http.request('POST', '/api/v1/local/compile', {
-      token: await credential(ctx),
-      body: { slug, runtime, cliVersion: io.version },
-      schema: CompileResponseSchema,
-      timeoutMs: COMPILE_TIMEOUT_MS,
-    });
-  } catch (error) {
-    if (error instanceof ApiError && error.code === 'PAID_HARNESS') {
-      const link = studioLink(error.details, http.origin);
-      throw new ApiError(
-        link ? `${error.message} ${link}` : error.message,
-        EXIT.refused,
-        error.code,
-        error.details,
-      );
+  // A card is answered by the descriptor; a server harness (or a server without that route) by
+  // compile. `AUTHOR_SOURCE_ONLY` from compile means the harness turned into a card in between.
+  let descriptor = await fetchDescriptor(http, slug);
+  let response: CompileResponse | null = null;
+  if (!descriptor) {
+    response = await compileOnServer(http, ctx, slug, runtime);
+    if (!response) {
+      descriptor = await fetchDescriptor(http, slug);
+      if (!descriptor) {
+        throw new ApiError(messages.cardNotInstallable, EXIT.refused, 'NOT_INSTALLABLE');
+      }
     }
-    throw error;
   }
+  // The notice is printed before the plan in every mode, `--yes` included (spec, D7).
+  let delivery: 'author_source' | undefined;
+  if (descriptor) {
+    const origin = originNotice(http.origin, DEFAULT_API_URL);
+    if (origin) io.err(origin);
+    const card = await compileCard(descriptor, { slug, wanted, runtime, io });
+    for (const line of cardNotice(card)) io.err(line);
+    response = card.response;
+    delivery = 'author_source';
+  }
+  if (!response) throw new ApiError(messages.cardNotInstallable, EXIT.refused, 'NOT_INSTALLABLE');
 
   // The answer is untrusted: it must be the harness asked for, scanned for the hash it names, and
   // every file must pass the path, size and digest checks before anything is shown or written.
@@ -221,6 +264,7 @@ export async function runInstall(_args: readonly string[], ctx: Ctx): Promise<nu
       runtime: response.runtime,
       adapterVersion: response.adapterVersion,
       manifestHash: response.manifestHash,
+      ...(delivery ? { delivery } : {}),
       files: records,
       createdDirs: tx.createdDirectories(),
       commands: [...allowed].sort(),
@@ -245,6 +289,7 @@ export async function runInstall(_args: readonly string[], ctx: Ctx): Promise<nu
   const skipped = plan.items
     .filter((p) => p.action === 'skipped' || p.action === 'conflict')
     .map((p) => ({ path: p.item.path, reason: p.note }));
+  const hint = hintFor(response.runtime);
   ctx.emit(
     {
       installed: true,
@@ -254,10 +299,12 @@ export async function runInstall(_args: readonly string[], ctx: Ctx): Promise<nu
       written,
       skipped,
       notices: response.notices,
+      hint,
     },
     [
       messages.installed(response.harness.name, written.length),
       ...(skipped.length ? [messages.someSkipped(skipped.length)] : []),
+      ...(hint ? [hint] : []),
     ],
   );
   return EXIT.ok;
