@@ -6,7 +6,9 @@ import { reportSetup } from '../commands/events';
 import { ApiError } from '../http';
 import { withClientGates } from '../install/launch';
 import {
+  installOf,
   LockError,
+  lockText,
   newLock,
   readLock,
   writeLock,
@@ -14,6 +16,7 @@ import {
   type InstallRecord,
 } from '../install/lock';
 import { buildPlan, manifestHashOf } from '../install/plan';
+import { gitignoreWrite } from '../install/gitignore';
 import {
   diskProblem,
   newInstallId,
@@ -120,13 +123,13 @@ export async function handleInstallMode(
     throw error;
   }
 
-  const already = lock?.installs[slug];
+  const already = installOf(lock, slug);
   if (already) {
     return {
       content: [
         {
           type: 'text',
-          text: redact(messages.alreadyInstalled(slug, already.harness.version)),
+          text: redact(messages.alreadyInstalled(slug, lockText(already.harness.version))),
         },
       ],
       isError: true,
@@ -486,6 +489,8 @@ export async function handleInstallMode(
   // Execute writes atomically with rollback on any failure
   const tx = new WriteTransaction(projectRoot, installId);
   try {
+    const ignore = gitignoreWrite(projectRoot);
+    if (ignore) tx.write(ignore.path, ignore.bytes);
     for (const f of plan.files) {
       // Re-check destination state right before writing
       const full = join(projectRoot, f.path);

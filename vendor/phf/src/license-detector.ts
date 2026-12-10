@@ -1,5 +1,6 @@
 import { sha256Hex } from './hash';
 import { LICENSE_TEXTS } from './license-texts';
+import { compareCodeUnit } from './safe';
 import type { LicenseClass, LicenseDetectionResult, Tree, TreeEntry } from './types';
 
 export const PERMISSIVE_SPDX_SET = new Set([
@@ -263,7 +264,7 @@ export function detectRootLicense(tree: Tree): LicenseDetectionResult {
   }
 
   // Sort files for deterministic inspection
-  licenseFiles.sort((a, b) => a.path.localeCompare(b.path));
+  licenseFiles.sort((a, b) => compareCodeUnit(a.path, b.path));
 
   if (licenseFiles.length > 0) {
     const fileResults: {

@@ -11,3 +11,4 @@ export * from './component-paths';
 export * from './manifest';
 export * from './reapply';
 export * from './importer';
+export * from './safe';

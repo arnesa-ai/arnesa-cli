@@ -39,6 +39,7 @@ export const WireItemSchema = z.discriminatedUnion('mode', [
     mode: z.literal('merge-json'),
     key: z.string().min(1),
     value: z.record(z.string(), z.unknown()),
+    entryDepth: z.number().int().positive().optional(),
   }),
 ]);
 export type WireItem = z.infer<typeof WireItemSchema>;

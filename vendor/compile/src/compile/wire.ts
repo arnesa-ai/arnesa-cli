@@ -35,6 +35,7 @@ export const WireItemSchema = z.discriminatedUnion('mode', [
     mode: z.literal('merge-json'),
     key: z.string().min(1),
     value: z.record(z.string(), z.unknown()),
+    entryDepth: z.number().int().positive().optional(),
   }),
 ]);
 export type WireItem = z.infer<typeof WireItemSchema>;
@@ -48,6 +49,7 @@ export const WireNoticeSchema = z.strictObject({
     'INVALID_NAME',
     'PARSE_PROBLEM',
     'INTERPOLATION_UNVERIFIED',
+    'SECRET_VALUE',
   ]),
   message: z.string(),
 });
@@ -113,7 +115,14 @@ export function toWire(item: OutputItem): WireItem {
       text: rest.text,
     };
   }
-  return { ...common, ...withGate, mode: 'merge-json', key: rest.key, value: rest.value };
+  return {
+    ...common,
+    ...withGate,
+    mode: 'merge-json',
+    key: rest.key,
+    value: rest.value,
+    ...(rest.entryDepth !== undefined ? { entryDepth: rest.entryDepth } : {}),
+  };
 }
 
 /** The body of `POST /api/v1/local/compile`. */

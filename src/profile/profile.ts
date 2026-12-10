@@ -231,6 +231,11 @@ function agentConfigOf(files: readonly string[]): Record<string, number> {
   return out;
 }
 
+/** Every runtime with a marker in `config`, in marker order, each once. */
+export function runtimesIn(config: Record<string, number>): string[] {
+  return [...new Set(RUNTIME_MARKERS.filter(([marker]) => marker in config).map(([, id]) => id))];
+}
+
 function runtimeOf(config: Record<string, number>, requested?: string | null): string {
   if (requested) {
     if (!(VOCABULARY.runtimes as readonly string[]).includes(requested)) {
@@ -238,7 +243,7 @@ function runtimeOf(config: Record<string, number>, requested?: string | null): s
     }
     return requested;
   }
-  return RUNTIME_MARKERS.find(([marker]) => marker in config)?.[1] ?? 'unknown';
+  return runtimesIn(config)[0] ?? 'unknown';
 }
 
 export function buildProfile(input: ProfileInput): ProjectProfile {

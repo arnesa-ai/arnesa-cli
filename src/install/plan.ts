@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import { parseToml } from '@arnesa/compile';
 import { canonicalJson, compareCodeUnit } from '../profile';
 import type { CompileResponse, WireItem } from '../wire';
 import { unifiedDiff } from './diff';
@@ -53,6 +54,62 @@ const looksBinary = (b: Buffer) => b.includes(0);
 /** True when decoding to text and re-encoding gives back the same bytes, i.e. the file is UTF-8. */
 const isUtf8 = (b: Buffer) => Buffer.from(b.toString('utf8')).equals(b);
 
+export interface PlanOptions {
+  /**
+   * `replace` (default) is the install behaviour: a differing file is replaced and JSON is merged
+   * deeply. `keep` never changes what the user already has: a differing file, an existing named
+   * entry or a TOML file that cannot take the block safely is a conflict.
+   */
+  existing?: 'replace' | 'keep';
+  /** Project files already read as the source; a destination among them is left as it is. */
+  sourcePaths?: ReadonlySet<string>;
+}
+
+type BlockItem = Extract<WireItem, { mode: 'block' }>;
+const isTomlBlock = (i: WireItem): i is BlockItem => i.mode === 'block' && i.path.endsWith('.toml');
+
+/**
+ * Per TOML file, why its blocks cannot be added: the file is not TOML, or it is not TOML once the
+ * blocks are in (a table, inline table or dotted key of the same name is already there). The notes
+ * hold a line and column at most, never text of the file.
+ */
+function tomlProblems(
+  root: string,
+  files: readonly WireItem[],
+  installId: string,
+  allowed: ReadonlySet<string>,
+): Map<string, string> {
+  const blocksByPath = new Map<string, BlockItem[]>();
+  for (const item of files.filter(isTomlBlock)) {
+    if (item.gate && !allowed.has(item.gate.id)) continue;
+    blocksByPath.set(item.path, [...(blocksByPath.get(item.path) ?? []), item]);
+  }
+  const problems = new Map<string, string>();
+  for (const [path, blocks] of blocksByPath) {
+    const parses = (text: string) => {
+      try {
+        parseToml(Buffer.from(text), path);
+        return null;
+      } catch (error) {
+        const at = /line \d+, column \d+/.exec(error instanceof Error ? error.message : '');
+        return at ? ` (${at[0]})` : '';
+      }
+    };
+    const original = readIfExists(root, path)?.toString('utf8') ?? null;
+    let text = original;
+    for (const block of blocks) text = applyBlock(text, block, installId)?.text ?? text;
+    const before = original?.trim() ? parses(original) : null;
+    const after = before === null && text !== original ? parses(text ?? '') : null;
+    if (before !== null) problems.set(path, `the existing file is not valid TOML${before}`);
+    else if (after !== null)
+      problems.set(
+        path,
+        `adding this would give invalid TOML, a server of this name exists${after}`,
+      );
+  }
+  return problems;
+}
+
 /**
  * What an install would do to the project, computed without writing. Items whose command gate is
  * not in `allowed` are skipped. Several items for one path are applied in order to one in-memory
@@ -64,8 +121,15 @@ export function buildPlan(
   files: readonly WireItem[],
   installId: string,
   allowed: ReadonlySet<string>,
+  options: PlanOptions = {},
 ): Plan {
   void harness;
+  const keep = options.existing === 'keep';
+  const tomlProblem = keep
+    ? tomlProblems(root, files, installId, allowed)
+    : new Map<string, string>();
+  /** Destination by lower-cased path, so a case-only twin is found on a case-insensitive disk. */
+  const claimed = new Map<string, string>();
   const states = new Map<string, State>();
   const stateOf = (path: string): State => {
     let state = states.get(path);
@@ -88,6 +152,14 @@ export function buildPlan(
     if (item.gate && !allowed.has(item.gate.id)) {
       return { item, action: 'skipped', note: `needs your confirmation of ${item.gate.id}` };
     }
+    if (options.sourcePaths?.has(item.path))
+      return { item, action: 'identical', note: 'this file is also the source; left as it is' };
+    if (keep) {
+      const twin = claimed.get(item.path.toLowerCase());
+      if (twin !== undefined && twin !== item.path)
+        return { item, action: 'conflict', note: `differs only by case from ${twin}` };
+      claimed.set(item.path.toLowerCase(), item.path);
+    }
     const state = stateOf(item.path);
     // An existing file that is not UTF-8 (a UTF-16LE AGENTS.md, a Latin-1 CLAUDE.md) cannot be
     // edited through text: decoding would turn its bytes into U+FFFD. Leave it byte for byte.
@@ -105,6 +177,8 @@ export function buildPlan(
       state.createdBy = true;
       if (state.current && state.current.equals(bytes))
         return { item, action: 'identical', note: null };
+      if (keep && state.current)
+        return { item, action: 'conflict', note: 'the file already exists with other content' };
       const action: Action = state.current ? 'modify' : 'create';
       state.current = bytes;
       const executable = item.executable && mayBeExecutable(item.path);
@@ -121,6 +195,8 @@ export function buildPlan(
 
     const existing = state.current ? state.current.toString('utf8') : null;
     if (item.mode === 'block') {
+      const problem = tomlProblem.get(item.path);
+      if (problem !== undefined) return { item, action: 'conflict', note: problem };
       const applied = applyBlock(existing, item, installId);
       if (!applied)
         return { item, action: 'conflict', note: 'a block with this id is already in the file' };
@@ -136,7 +212,7 @@ export function buildPlan(
       return { item, action: state.original ? 'modify' : 'create', note: null };
     }
 
-    const result = mergeJson(existing, item.key, item.value);
+    const result = mergeJson(existing, item.key, item.value, keep, item.entryDepth);
     if ('unreadable' in result) return { item, action: 'conflict', note: result.unreadable };
     if (result.conflicts.length > 0) {
       return {

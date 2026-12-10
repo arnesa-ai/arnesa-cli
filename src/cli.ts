@@ -3,6 +3,7 @@ import type { CliIo, Ctx } from './types';
 import { runDetect } from './commands/detect';
 import { runDoctor } from './commands/doctor';
 import { runInstall } from './commands/install';
+import { runMigrate } from './commands/migrate';
 import { runRecommend } from './commands/recommend';
 import { runRemove } from './commands/remove';
 import { EXIT } from './exit';
@@ -24,6 +25,7 @@ const COMMANDS: Record<string, Command> = {
   install: runInstall,
   doctor: runDoctor,
   remove: runRemove,
+  migrate: runMigrate,
   login: runLogin,
   logout: runLogout,
   config: runConfig,
@@ -41,6 +43,9 @@ const OPTIONS = {
   version: { type: 'boolean', short: 'v' },
   api: { type: 'string' },
   runtime: { type: 'string' },
+  // `arnesa migrate --from <id> --to <id>`
+  from: { type: 'string' },
+  to: { type: 'string' },
   model: { type: 'string' },
   allow: { type: 'string', multiple: true },
   // `arnesa doctor --markdown` prints the "Copy for your agent" handoff.
@@ -105,7 +110,13 @@ export async function main(argv: readonly string[], terminal: CliIo): Promise<nu
     io,
     json,
     yes: values.yes === true,
-    options: { runtime: values.runtime, model: values.model, markdown: values.markdown === true },
+    options: {
+      runtime: values.runtime,
+      model: values.model,
+      markdown: values.markdown === true,
+      from: values.from,
+      to: values.to,
+    },
     allow: values.allow ?? [],
     args: positionals.slice(1),
     keychain: () => (keychainPromise ??= io.openKeychain(ctx.client().origin)),

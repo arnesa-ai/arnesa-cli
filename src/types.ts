@@ -31,7 +31,7 @@ export interface Ctx {
   json: boolean;
   yes: boolean;
   /** Values of the options shared by profile commands. */
-  options: { runtime?: string; model?: string; markdown?: boolean };
+  options: { runtime?: string; model?: string; markdown?: boolean; from?: string; to?: string };
   /** Command ids the user named with `--allow`. */
   allow: readonly string[];
   /** Positional arguments after the command name. */

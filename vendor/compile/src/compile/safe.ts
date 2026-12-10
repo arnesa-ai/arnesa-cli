@@ -119,9 +119,12 @@ export function canonicalJson(value: unknown): string {
  * locales. The same helper exists in `packages/cli/src/profile/profile.ts`; the contract
  * tests pin one literal hash on both sides.
  */
-export function compareCodeUnit(a: string, b: string): number {
-  return a < b ? -1 : a > b ? 1 : 0;
-}
+export { compareCodeUnit } from '@arnesa/phf';
+
+/** Every line separator a multiline `^` sees: CRLF, a lone CR, U+2028 and U+2029 as well as LF. */
+export const LINE_BREAK = /\r\n|[\n\r\u2028\u2029]/;
+export const normalizeBreaks = (text: string): string =>
+  text.replace(/\r\n|[\r\u2028\u2029]/g, '\n');
 
 export const utf8 = (text: string): Uint8Array => new TextEncoder().encode(text);
 export const text = (bytes: Uint8Array): string => new TextDecoder('utf-8').decode(bytes);

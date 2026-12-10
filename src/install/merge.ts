@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { z } from 'zod';
 import { EXIT } from '../exit';
-import { ApiError } from '../http';
+import { ApiError } from '../errors';
 import { canonicalJson } from '../profile';
 
 const sha256 = (data: string) => createHash('sha256').update(data).digest('hex');
@@ -100,6 +100,10 @@ const same = (a: unknown, b: unknown) => canonicalJson(a) === canonicalJson(b);
 
 const FORBIDDEN_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
 
+/** Removes a leading UTF-8 BOM (PowerShell 5.1 `Set-Content -Encoding utf8` writes one) so JSON.parse accepts the file. */
+const stripLeadingBom = (value: string): string =>
+  value.charCodeAt(0) === 0xfeff ? value.slice(1) : value;
+
 /** Refuses a key that could reach Object.prototype anywhere in a wire value. */
 function assertSafeKeys(value: unknown): void {
   if (!value || typeof value !== 'object') return;
@@ -127,6 +131,8 @@ function mergeInto(
   value: unknown,
   out: JsonMerged,
   conflicts: string[],
+  whole: boolean,
+  entryDepth: number,
 ) {
   const here = [...path, key];
   if (!Object.hasOwn(parent, key)) {
@@ -136,8 +142,12 @@ function mergeInto(
   }
   const current = parent[key];
   if (same(current, value)) return;
-  if (isObject(current) && isObject(value)) {
-    for (const [k, v] of Object.entries(value)) mergeInto(current, here, k, v, out, conflicts);
+  // An entry the user already has (a named server) is theirs as a whole: no recursion into it.
+  if (whole && path.length === entryDepth) {
+    conflicts.push(here.join('.'));
+  } else if (isObject(current) && isObject(value)) {
+    for (const [k, v] of Object.entries(value))
+      mergeInto(current, here, k, v, out, conflicts, whole, entryDepth);
   } else if (Array.isArray(current) && Array.isArray(value)) {
     for (const element of value) {
       if (current.some((c) => same(c, element))) continue;
@@ -151,18 +161,21 @@ function mergeInto(
 
 /**
  * Merges `value` into `doc[key]`. A scalar that differs is a conflict and the whole item is
- * skipped (`conflicts` non-empty); nothing the user wrote is overwritten.
+ * skipped (`conflicts` non-empty); nothing the user wrote is overwritten. With `whole`, an entry
+ * that already exists with another value is a conflict as a whole, never merged into.
  */
 export function mergeJson(
   existing: string | null,
   key: string,
   value: Json,
+  whole = false,
+  entryDepth = 1,
 ): { merged: JsonMerged; conflicts: string[] } | { unreadable: string } {
   assertSafeKeys({ [key]: value });
   let doc: Json = {};
   if (existing !== null && existing.trim() !== '') {
     try {
-      const parsed: unknown = JSON.parse(existing);
+      const parsed: unknown = JSON.parse(stripLeadingBom(existing));
       if (!isObject(parsed)) return { unreadable: 'the file is not a JSON object' };
       doc = parsed;
     } catch {
@@ -178,7 +191,8 @@ export function mergeJson(
     return { merged: out, conflicts: [key] };
   }
   const container = doc[key] as Json;
-  for (const [k, v] of Object.entries(value)) mergeInto(container, [key], k, v, out, conflicts);
+  for (const [k, v] of Object.entries(value))
+    mergeInto(container, [key], k, v, out, conflicts, whole, entryDepth);
   if (out.added.length === 0 && out.createdContainers.length > 0) out.createdContainers.length = 0;
   out.text =
     out.added.length === 0 && existing !== null ? existing : `${JSON.stringify(doc, null, 2)}\n`;

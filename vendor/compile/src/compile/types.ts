@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import type { Component } from '@arnesa/phf';
+import { NARROWING_FIELDS } from './narrowing-fields';
 
 export const COMPONENT_KINDS = [
   'rule',
@@ -25,6 +26,10 @@ export const TableEntrySchema = z.strictObject({
   path: z.string().min(1).optional(),
   /** Name of a generic transform in the engine's registry. */
   format: z.string().min(1).optional(),
+  /** Source-only paths read when this runtime is the migrate source, never written by install. */
+  readFrom: z.array(z.string().min(1)).optional(),
+  /** Narrowing frontmatter keys (NARROWING_FIELDS) the format reads with Claude Code's meaning; absent means no mapped equivalent. */
+  narrowingFields: z.array(z.enum(NARROWING_FIELDS)).optional(),
   /** JSON key path for `merge-json` entries. */
   key: z.string().min(1).optional(),
   /** Comment syntax of a `block` entry. */
@@ -58,6 +63,7 @@ export interface CompileSource {
   contentHash: string;
   tree: ReadonlyMap<string, { bytes?: Uint8Array; executable?: boolean }>;
   components: readonly Component[];
+  local?: boolean;
 }
 
 /** A command that starts a process and therefore needs its own confirmation in the CLI. */
@@ -78,7 +84,12 @@ interface ItemBase {
 export type OutputItem =
   | (ItemBase & { mode: 'create'; bytes: Uint8Array; executable: boolean })
   | (ItemBase & { mode: 'block'; blockId: string; comment: 'html' | 'hash'; text: string })
-  | (ItemBase & { mode: 'merge-json'; key: string; value: Record<string, unknown> });
+  | (ItemBase & {
+      mode: 'merge-json';
+      key: string;
+      value: Record<string, unknown>;
+      entryDepth?: number;
+    });
 
 export interface Notice {
   kind: ComponentKind | 'license';
@@ -88,7 +99,8 @@ export interface Notice {
     | 'NOT_CONVERTIBLE'
     | 'INVALID_NAME'
     | 'PARSE_PROBLEM'
-    | 'INTERPOLATION_UNVERIFIED';
+    | 'INTERPOLATION_UNVERIFIED'
+    | 'SECRET_VALUE';
   message: string;
 }
 

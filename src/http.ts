@@ -1,22 +1,13 @@
 import { z } from 'zod';
+import { ApiError } from './errors';
 import { EXIT, exitForApiError } from './exit';
 import { messages } from './messages';
+
+export { ApiError };
 
 export const DEFAULT_TIMEOUT_MS = 30_000;
 /** A compile answer is at most 1 MiB of files, base64 and JSON framing included. */
 export const MAX_RESPONSE_BYTES = 8 * 1024 * 1024;
-
-export class ApiError extends Error {
-  constructor(
-    message: string,
-    readonly exitCode: number,
-    readonly code: string,
-    readonly details: unknown = null,
-  ) {
-    super(message);
-    this.name = 'ApiError';
-  }
-}
 
 export type FetchLike = (url: string, init: RequestInit) => Promise<Response>;
 

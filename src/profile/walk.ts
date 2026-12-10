@@ -59,10 +59,10 @@ function boundedWalk(root: string): string[] {
 /**
  * Project files as sorted, unique, slash-separated relative paths. `git ls-files` when it works,
  * otherwise a bounded walk that follows no symlink. Sorting makes the result independent of the
- * order the file system or git listed them in.
+ * order the file system or git listed them in. `git: false` never starts a process.
  */
-export function listProjectFiles(root: string): string[] {
-  const listed = fromGit(root) ?? boundedWalk(root);
+export function listProjectFiles(root: string, git = true): string[] {
+  const listed = (git ? fromGit(root) : null) ?? boundedWalk(root);
   const clean = [...new Set(listed.map((p) => p.replaceAll('\\', '/')))]
     .filter((p) => !skipped(p) && p.split('/').length <= WALK_LIMITS.maxDepth + 1)
     .sort();

@@ -15,7 +15,8 @@ import {
   type Descriptor,
 } from '../author-source';
 import { EXIT } from '../exit';
-import { ApiError, type HttpClient } from '../http';
+import { ApiError } from '../errors';
+import type { HttpClient } from '../http';
 import { sanitizeForDisplay } from '../mcp/redact';
 import { messages } from '../messages';
 import type { CliIo } from '../types';

@@ -1,6 +1,6 @@
 import { EXIT } from '../exit';
-import { ApiError } from '../http';
-import { LockError, readLock } from '../install/lock';
+import { ApiError } from '../errors';
+import { installOf, LockError, readLock } from '../install/lock';
 import { redact } from '../mcp/redact';
 import { messages } from '../messages';
 import { detectProfile, ProfileInputError } from '../profile';
@@ -56,13 +56,21 @@ export async function runRate(_args: readonly string[], ctx: Ctx): Promise<numbe
     const [slug = '', ver] = harnessArg.split('@');
     harness = slug;
     version = ver;
-    const record = lock?.installs[harness];
+    const record = installOf(lock, harness);
+    // A migrated entry is the user's own configuration: nothing is rated and no request is made for it.
+    if (record?.delivery === 'migrated') {
+      io.err(messages.rateHarnessNotInstalled(harness));
+      return EXIT.usage;
+    }
     if (record) {
       version ??= record.harness.version;
       recordRuntime = record.runtime;
     }
   } else {
-    const installs = lock ? Object.values(lock.installs) : [];
+    // A migrated entry is the user's own configuration, not a harness that can be rated.
+    const installs = lock
+      ? Object.values(lock.installs).filter((i) => i.delivery !== 'migrated')
+      : [];
     const defaultInstall = installs[installs.length - 1];
     if (!defaultInstall) {
       io.err(messages.rateNoHarness);

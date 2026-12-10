@@ -2,8 +2,10 @@ import { createHash, randomBytes } from 'node:crypto';
 import {
   chmodSync,
   closeSync,
+  constants,
   copyFileSync,
   existsSync,
+  fstatSync,
   fsyncSync,
   lstatSync,
   mkdirSync,
@@ -12,6 +14,7 @@ import {
   renameSync,
   rmdirSync,
   rmSync,
+  statSync,
   writeSync,
 } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -128,11 +131,27 @@ function atomicWrite(path: string, bytes: Uint8Array, mode: number): void {
   }
 }
 
+/**
+ * The permission bits of a written file. Backups and installed copies can hold a secret the user's
+ * own file already had, so they are private. A file that existed keeps its bits (a 0600 `.mcp.json`
+ * must not become world-readable); an executable one gains the matching execute bits.
+ */
+function modeFor(relPath: string, executable: boolean, existing?: number): number {
+  if (relPath.startsWith(BACKUPS)) return 0o600;
+  const wantsExec = executable && mayBeExecutable(relPath);
+  if (existing === undefined) return wantsExec ? 0o755 : 0o644;
+  return wantsExec ? existing | ((existing & 0o444) >> 2) | 0o100 : existing;
+}
+
 interface Journal {
   path: string;
   /** Path of the saved original under `.arnesa/backups`, or null when the file did not exist. */
   backup: string | null;
+  /** Permission bits of the original, put back on rollback because a backup is private (0600). */
+  mode?: number;
 }
+
+const BACKUPS = '.arnesa/backups/';
 
 /**
  * One install's writes. Every file is checked for links, its original is copied to
@@ -157,16 +176,12 @@ export class WriteTransaction {
     const full = join(this.root, relPath);
     this.makeDirs(dirname(full));
 
-    let backup: string | null = null;
-    if (existsSync(full)) {
-      backup = `.arnesa/backups/${this.installId}/${relPath}`;
-      const backupFull = join(this.root, backup);
-      this.makeDirs(dirname(backupFull));
-      copyFileSync(full, backupFull);
-    }
-    this.journal.push({ path: relPath, backup });
-    atomicWrite(full, bytes, executable && mayBeExecutable(relPath) ? 0o755 : 0o644);
-    return backup;
+    const entry: Journal = existsSync(full)
+      ? this.backUp(relPath, full)
+      : { path: relPath, backup: null };
+    this.journal.push(entry);
+    atomicWrite(full, bytes, modeFor(relPath, executable, entry.mode));
+    return entry.backup;
   }
 
   /** Undoes every write, newest first. Never throws: it reports what it could not restore. */
@@ -177,6 +192,7 @@ export class WriteTransaction {
         const full = join(this.root, entry.path);
         if (entry.backup) {
           copyFileSync(join(this.root, entry.backup), full);
+          if (entry.mode !== undefined) chmodSync(full, entry.mode);
           rmSync(join(this.root, entry.backup), { force: true });
         } else rmSync(full, { force: true });
       } catch {
@@ -202,11 +218,18 @@ export class WriteTransaction {
       throw new UnsafeWriteError(`Refused ${relPath}: ${reason}`, [{ path: relPath, reason }]);
     const full = join(this.root, relPath);
     if (!existsSync(full)) return;
-    const backup = `.arnesa/backups/${this.installId}/${relPath}`;
-    this.makeDirs(dirname(join(this.root, backup)));
-    copyFileSync(full, join(this.root, backup));
-    this.journal.push({ path: relPath, backup });
+    this.journal.push(this.backUp(relPath, full));
     rmSync(full);
+  }
+
+  /** Copies the original of `relPath` under `.arnesa/backups`, readable by the owner only. */
+  private backUp(relPath: string, full: string): Journal {
+    const backup = `${BACKUPS}${this.installId}/${relPath}`;
+    const backupFull = join(this.root, backup);
+    this.makeDirs(dirname(backupFull));
+    copyFileSync(full, backupFull);
+    chmodSync(backupFull, 0o600);
+    return { path: relPath, backup, mode: statSync(full).mode & 0o777 };
   }
 
   /** Files this transaction wrote, with the backup made for each. */
@@ -230,13 +253,32 @@ export class WriteTransaction {
   }
 }
 
-export const readIfExists = (root: string, relPath: string): Buffer | null => {
+/**
+ * The bytes of a regular file inside the project, or null when it is absent or unsafe to read: a link
+ * anywhere on its path, a directory, a FIFO or a device. The project can be a cloned repository, so a
+ * path that came from it must never read through a link or block on a pipe.
+ */
+export function readIfExists(root: string, relPath: string): Buffer | null {
+  if (diskProblem(root, relPath)) return null;
+  const full = join(root, relPath);
+  let fd: number;
   try {
-    return readFileSync(join(root, relPath));
+    if (!lstatSync(full).isFile()) return null;
+    fd = openSync(
+      full,
+      constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0) | (constants.O_NONBLOCK ?? 0),
+    );
   } catch {
     return null;
   }
-};
+  try {
+    return fstatSync(fd).isFile() ? readFileSync(fd) : null;
+  } catch {
+    return null;
+  } finally {
+    closeSync(fd);
+  }
+}
 
 export interface PendingWrite {
   path: string;

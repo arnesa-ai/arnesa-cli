@@ -11,11 +11,13 @@
   "exports": {
     ".": "./src/index.ts",
     "./compile/*": "./src/compile/*.ts",
+    "./read/*": "./src/compile/read/*.ts",
     "./adapters": "./src/adapters/index.ts",
     "./adapters/*": "./src/adapters/*.ts"
   },
   "dependencies": {
     "@arnesa/phf": "file:../phf",
+    "smol-toml": "1.9.1",
     "zod": "4.6.7"
   }
 }

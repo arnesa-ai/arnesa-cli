@@ -1,6 +1,6 @@
 import { parseJsonSafe, parseYamlFrontmatter, type Component } from '@arnesa/phf';
 import type { CompileSource } from './types';
-import { text } from './safe';
+import { normalizeBreaks, text } from './safe';
 
 export interface McpServer {
   transport: 'stdio' | 'http' | 'sse';
@@ -24,20 +24,24 @@ export function readText(source: CompileSource, path: string): string | null {
   return entry?.bytes ? text(entry.bytes) : null;
 }
 
-/** Frontmatter data and the body after it (the whole text when there is no frontmatter). */
+/**
+ * Frontmatter data and the body after it (the whole text when there is no frontmatter). `problem` is set when the text
+ * opens a frontmatter block that cannot be parsed: `data` is then null, which a caller must not read as "no fields".
+ * A lone CR, U+2028 or U+2029 in the body becomes LF.
+ */
 export function splitFrontmatter(raw: string, path: string) {
-  const { data } = parseYamlFrontmatter(raw, path);
-  if (!data) return { data: null as Record<string, unknown> | null, body: raw };
+  const { data, problem } = parseYamlFrontmatter(raw, path);
+  if (!data) {
+    return { data: null as Record<string, unknown> | null, body: normalizeBreaks(raw), problem };
+  }
   const lines = raw.split(/\r?\n/);
   const start = lines.findIndex((l) => l.trim() === '---');
   const end = lines.findIndex((l, i) => i > start && l.trim() === '---');
-  return {
-    data,
-    body: lines
-      .slice(end + 1)
-      .join('\n')
-      .replace(/^\n+/, ''),
-  };
+  const body = lines
+    .slice(end + 1)
+    .join('\n')
+    .replace(/^\n+/, '');
+  return { data, problem, body: normalizeBreaks(body) };
 }
 
 const isStringMap = (v: unknown): v is Record<string, string> =>
@@ -45,6 +49,9 @@ const isStringMap = (v: unknown): v is Record<string, string> =>
   typeof v === 'object' &&
   !Array.isArray(v) &&
   Object.values(v).every((x) => typeof x === 'string');
+
+const isStringArray = (v: unknown): v is string[] =>
+  Array.isArray(v) && v.every((x) => typeof x === 'string');
 
 function json(source: CompileSource, path: string) {
   const entry = source.tree.get(path);
@@ -68,9 +75,17 @@ export function parseMcpServer(
 
   const declared = typeof cfg.type === 'string' ? cfg.type : cfg.transport;
   const type = declared === 'streamable-http' ? 'http' : declared;
-  const args = Array.isArray(cfg.args) && cfg.args.every((a) => typeof a === 'string');
+  if (cfg.args !== undefined && !isStringArray(cfg.args)) {
+    return { problem: 'args must be an array of strings' };
+  }
+  if (cfg.env !== undefined && !isStringMap(cfg.env)) {
+    return { problem: 'env values must be strings' };
+  }
+  if (cfg.headers !== undefined && !isStringMap(cfg.headers)) {
+    return { problem: 'headers values must be strings' };
+  }
   const common = {
-    ...(args ? { args: cfg.args as string[] } : {}),
+    ...(isStringArray(cfg.args) ? { args: cfg.args } : {}),
     ...(isStringMap(cfg.env) ? { env: cfg.env } : {}),
     ...(isStringMap(cfg.headers) ? { headers: cfg.headers } : {}),
   };
@@ -101,7 +116,11 @@ export function parseHook(
     : undefined;
   if (!event || !entry || typeof entry !== 'object')
     return { problem: 'hook not found in the source' };
-  const inner = Array.isArray(entry.hooks) ? (entry.hooks as Record<string, unknown>[]) : [];
+  const inner = Array.isArray(entry.hooks)
+    ? (entry.hooks as unknown[]).filter(
+        (h): h is Record<string, unknown> => !!h && typeof h === 'object' && !Array.isArray(h),
+      )
+    : [];
   const handlers = inner.map((h) => ({
     type: typeof h.type === 'string' ? h.type : 'command',
     ...(typeof h.command === 'string' ? { command: h.command } : {}),

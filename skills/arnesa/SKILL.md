@@ -24,6 +24,8 @@ npx arnesa recommend   # ask Arnesa which verified harnesses fit this profile
 
 Run `detect` first and show the user the profile it prints. Then run `recommend` and show the options with their source labels. Choose for the model the user is actually running; a pass rate measured on another model is not evidence for this one.
 
+To carry the project's own configuration to another runtime, the user can run `npx arnesa migrate --from <runtime> --to <runtime>`. It is local, copies nothing to Arnesa and is not scanned by Arnesa. Show the user its report and leave the confirmation to them: never add `--yes` or `--allow` to a `migrate` they have not confirmed command by command.
+
 ## With the hosted MCP endpoint
 
 `https://arnesa.dev/mcp` is stateless Streamable HTTP, anonymous, read-only, and rate limited per address. It offers exactly three tools:

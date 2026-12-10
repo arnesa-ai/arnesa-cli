@@ -1,7 +1,9 @@
 import type { Component } from '@arnesa/phf';
 import { parseHook, parseMcpServer, readText, splitFrontmatter, type McpServer } from './normalize';
+import { unmappedNarrowing } from './narrowing';
 import {
   canonicalJson,
+  compareCodeUnit,
   destinationProblem,
   fillTemplate,
   hasControlChar,
@@ -49,7 +51,10 @@ function destination(
   if (!isSafeName(c.name)) {
     return { notice: notice(c.kind, c.name, 'INVALID_NAME', 'The name cannot be used in a path.') };
   }
-  const path = fillTemplate(template, { name: c.name, slug: ctx.source.slug });
+  // A local (user-owned) source keeps the user's own file name: no `{slug}-` prefix.
+  const path = ctx.source.local
+    ? fillTemplate(template.replace('{slug}-', ''), { name: c.name, slug: ctx.source.slug })
+    : fillTemplate(template, { name: c.name, slug: ctx.source.slug });
   const problem = destinationProblem(path.endsWith('/') ? `${path}x` : path);
   return problem
     ? {
@@ -87,6 +92,7 @@ function mergeItem(
   key: string,
   value: Record<string, unknown>,
   gate?: Gate,
+  entryDepth?: number,
 ): OutputItem {
   return {
     kind: c.kind,
@@ -97,6 +103,7 @@ function mergeItem(
     value,
     sha256: sha256(canonicalJson({ key, value })),
     ...(gate ? { gate } : {}),
+    ...(entryDepth !== undefined ? { entryDepth } : {}),
   };
 }
 
@@ -123,6 +130,13 @@ function blockItem(
 
 const sourceBytes = (source: CompileSource, path: string) => source.tree.get(path)?.bytes ?? null;
 
+/** Local sources only (a catalog install stays byte-identical): a restriction the target format cannot hold leaves the component out (design D12). */
+function leftOutForRestriction(c: Component, ctx: TransformContext): Notice | null {
+  if (!ctx.source.local) return null;
+  const raw = readText(ctx.source, c.path);
+  return raw === null ? null : unmappedNarrowing(ctx.entry, c.name, raw, c.path);
+}
+
 // ---- text formats -----------------------------------------------------------------------------
 
 const copyFile: Transform = (components, ctx) => {
@@ -130,10 +144,12 @@ const copyFile: Transform = (components, ctx) => {
   for (const c of components) {
     const dest = destination(c, ctx);
     const bytes = sourceBytes(ctx.source, c.path);
+    const restricted = leftOutForRestriction(c, ctx);
     if ('notice' in dest) out.notices.push(dest.notice);
     else if (!bytes) {
       out.notices.push(notice(c.kind, c.name, 'PARSE_PROBLEM', 'The source file has no content.'));
-    } else out.items.push(fileItem(c.kind, c.name, dest.path, bytes));
+    } else if (restricted) out.notices.push(restricted);
+    else out.items.push(fileItem(c.kind, c.name, dest.path, bytes));
   }
   return out;
 };
@@ -144,10 +160,12 @@ const bodyFile: Transform = (components, ctx) => {
   for (const c of components) {
     const dest = destination(c, ctx);
     const parts = ruleParts(c, ctx);
+    const restricted = leftOutForRestriction(c, ctx);
     if ('notice' in dest) out.notices.push(dest.notice);
     else if (!parts) {
       out.notices.push(notice(c.kind, c.name, 'PARSE_PROBLEM', 'The source file has no content.'));
-    } else out.items.push(fileItem(c.kind, c.name, dest.path, utf8(`${parts.body.trim()}\n`)));
+    } else if (restricted) out.notices.push(restricted);
+    else out.items.push(fileItem(c.kind, c.name, dest.path, utf8(`${parts.body.trim()}\n`)));
   }
   return out;
 };
@@ -212,11 +230,20 @@ const ruleBlock: Transform = (components, ctx) => {
   const out = empty();
   const path = ctx.entry.path ?? '';
   const sections: string[] = [];
-  for (const c of [...components].sort((a, b) => a.name.localeCompare(b.name))) {
+  for (const c of [...components].sort((a, b) => compareCodeUnit(a.name, b.name))) {
     const parts = ruleParts(c, ctx);
     if (!parts) {
       out.notices.push(notice(c.kind, c.name, 'PARSE_PROBLEM', 'The source file has no content.'));
       continue;
+    }
+    const paths = parts.data?.paths ?? parts.data?.globs;
+    const list = Array.isArray(paths)
+      ? paths.filter((g): g is string => typeof g === 'string')
+      : typeof paths === 'string'
+        ? [paths]
+        : [];
+    if (list.length > 0) {
+      out.notices.push(notice(c.kind, c.name, 'NOT_CONVERTIBLE', 'Field not carried over: paths'));
     }
     sections.push(`## ${c.name}\n\n${parts.body.trim()}`);
   }
@@ -288,9 +315,22 @@ const agentToml: Transform = (components, ctx) => {
       out.notices.push(notice(c.kind, c.name, 'PARSE_PROBLEM', 'The source file has no content.'));
       continue;
     }
+    const restricted = leftOutForRestriction(c, ctx);
+    if (restricted) {
+      out.notices.push(restricted);
+      continue;
+    }
     const { data, body } = splitFrontmatter(raw, c.path);
     const description =
       typeof data?.description === 'string' ? data.description : (c.description ?? '');
+    const dropped = Object.keys(data ?? {})
+      .filter((k) => k !== 'name' && k !== 'description')
+      .sort(compareCodeUnit);
+    if (ctx.source.local && dropped.length > 0) {
+      out.notices.push(
+        notice(c.kind, c.name, 'NOT_CONVERTIBLE', `Field not carried over: ${dropped.join(', ')}`),
+      );
+    }
     const lines = [
       `name = ${JSON.stringify(c.name)}`,
       `description = ${JSON.stringify(description)}`,
@@ -380,7 +420,8 @@ function mcpTransform(write: McpWriter, interpolationVerified: boolean): Transfo
         );
         continue;
       }
-      const result = write(c, `${ctx.source.slug}-${c.name}`, parsed.server, ctx);
+      const prefixed = ctx.source.local ? c.name : `${ctx.source.slug}-${c.name}`;
+      const result = write(c, prefixed, parsed.server, ctx);
       if ('code' in result) out.notices.push(result);
       else out.items.push(result);
     }
@@ -388,10 +429,10 @@ function mcpTransform(write: McpWriter, interpolationVerified: boolean): Transfo
   };
 }
 
-const mcpGate = (prefixed: string, s: McpServer): Gate | undefined =>
+const mcpGate = (prefixed: string, s: McpServer, ctx: TransformContext): Gate | undefined =>
   s.transport === 'stdio'
     ? {
-        id: `mcp:${prefixed}`,
+        id: ctx.source.local ? `mcp:${ctx.source.slug}-${prefixed}` : `mcp:${prefixed}`,
         commands: [
           [s.command, ...(s.args ?? [])].join(' '),
           // Names only, never values: shows which variables the process receives.
@@ -409,7 +450,7 @@ const mcpClaudeJson = mcpTransform(
       ctx.entry.path ?? '',
       ctx.entry.key ?? 'mcpServers',
       { [prefixed]: claudeShape(s) },
-      mcpGate(prefixed, s),
+      mcpGate(prefixed, s, ctx),
     ),
   true,
 );
@@ -422,7 +463,7 @@ const mcpOpencodeJson = mcpTransform((c, prefixed, s, ctx) => {
         ctx.entry.path ?? '',
         ctx.entry.key ?? 'mcp',
         { [prefixed]: shape },
-        mcpGate(prefixed, s),
+        mcpGate(prefixed, s, ctx),
       )
     : notice(c.kind, c.name, 'NOT_CONVERTIBLE', 'An sse server has no verified opencode shape.');
 }, false);
@@ -436,7 +477,7 @@ const mcpCodexToml = mcpTransform((c, prefixed, s, ctx) => {
         `${ctx.source.slug}:mcp:${c.name}`,
         'hash',
         body,
-        mcpGate(prefixed, s),
+        mcpGate(prefixed, s, ctx),
       )
     : notice(c.kind, c.name, 'NOT_CONVERTIBLE', 'An sse server has no verified codex shape.');
 }, false);
@@ -466,7 +507,7 @@ const plainMcp = (interpolationVerified: boolean): Transform =>
           ctx.entry.path ?? '',
           ctx.entry.key ?? 'mcpServers',
           { [prefixed]: shape },
-          mcpGate(prefixed, s),
+          mcpGate(prefixed, s, ctx),
         )
       : notice(
           c.kind,
@@ -495,7 +536,7 @@ const mcpDevinJson = mcpTransform((c, prefixed, s, ctx) => {
         ctx.entry.path ?? '',
         ctx.entry.key ?? 'mcpServers',
         { [prefixed]: shape },
-        mcpGate(prefixed, s),
+        mcpGate(prefixed, s, ctx),
       )
     : notice(c.kind, c.name, 'NOT_CONVERTIBLE', 'Unsupported transport for Devin MCP.');
 }, false);
@@ -518,7 +559,7 @@ const mcpQwenJson = mcpTransform((c, prefixed, s, ctx) => {
         ctx.entry.path ?? '',
         ctx.entry.key ?? 'mcpServers',
         { [prefixed]: shape },
-        mcpGate(prefixed, s),
+        mcpGate(prefixed, s, ctx),
       )
     : notice(c.kind, c.name, 'NOT_CONVERTIBLE', 'Unsupported transport for Qwen MCP.');
 }, false);
@@ -541,7 +582,8 @@ const mcpZcodeJson = mcpTransform((c, prefixed, s, ctx) => {
     ctx.entry.path ?? '',
     ctx.entry.key ?? 'mcp',
     { servers: { [prefixed]: shape } },
-    mcpGate(prefixed, s),
+    mcpGate(prefixed, s, ctx),
+    2,
   );
 }, false);
 
@@ -571,6 +613,11 @@ const commandMd: Transform = (components, ctx) => {
     const raw = readText(ctx.source, c.path);
     if (raw === null) {
       out.notices.push(notice(c.kind, c.name, 'PARSE_PROBLEM', 'The source file has no content.'));
+      continue;
+    }
+    const restricted = leftOutForRestriction(c, ctx);
+    if (restricted) {
+      out.notices.push(restricted);
       continue;
     }
     const parts = splitFrontmatter(raw, c.path);

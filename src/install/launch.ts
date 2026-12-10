@@ -1,5 +1,5 @@
 import { EXIT } from '../exit';
-import { ApiError } from '../http';
+import { ApiError } from '../errors';
 import { INSTALL_CAPS } from './paths';
 import type { WireItem } from '../wire';
 

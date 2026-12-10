@@ -1,6 +1,7 @@
 import { parseJsonSafe, parseYamlFrontmatter } from './parser-utils';
 import { sanitizeDescription, sanitizeName, sanitizeText } from './sanitizer';
 import { isComponentMarkdownPath } from './component-paths';
+import { compareCodeUnit } from './safe';
 import type { Component, ComponentKind, HookKind, Tree } from './types';
 
 const MAX_COMPONENTS_PER_KIND = 500;
@@ -62,7 +63,7 @@ export function detectComponents(
     return entry?.bytes ?? null;
   }
 
-  const allPaths = Array.from(tree.keys()).sort((a, b) => a.localeCompare(b));
+  const allPaths = Array.from(tree.keys()).sort((a, b) => compareCodeUnit(a, b));
 
   // 1. SKILLS (**/SKILL.md)
   for (const p of allPaths) {

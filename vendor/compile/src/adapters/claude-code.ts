@@ -12,6 +12,7 @@ export const claudeCode = {
       mode: 'create',
       format: 'copy-file',
       path: '.claude/rules/{slug}-{name}.md',
+      readFrom: ['CLAUDE.md'],
       source: 'https://code.claude.com/docs/en/memory',
       note: 'Topic rules load from .claude/rules/*.md; the user CLAUDE.md is never touched.',
     },
@@ -29,6 +30,7 @@ export const claudeCode = {
       mode: 'create',
       format: 'copy-file',
       path: '.claude/agents/{name}.md',
+      narrowingFields: ['tools', 'disallowedTools', 'permissionMode'],
       source: 'https://code.claude.com/docs/en/claude-directory',
     },
     {
@@ -37,6 +39,7 @@ export const claudeCode = {
       mode: 'create',
       format: 'copy-file',
       path: '.claude/commands/{name}.md',
+      narrowingFields: ['allowed-tools'],
       source: 'https://code.claude.com/docs/en/skills',
     },
     {

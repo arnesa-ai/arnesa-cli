@@ -7,6 +7,7 @@ npx arnesa detect      # print the profile of this project (nothing leaves your 
 npx arnesa recommend   # ask Arnesa which verified harnesses fit this profile
 npx arnesa install <slug> [--runtime <id>]
 npx arnesa remove <slug>
+npx arnesa migrate --from <runtime> --to <runtime>   # copy this project's configuration to another runtime
 npx arnesa doctor      # scan your agent configuration files
 npx arnesa login       # sign in with a device code
 ```
@@ -27,6 +28,10 @@ Requires Node.js 22 or newer.
 ## Safety of `install`
 
 The server response is treated as untrusted. Files are written only inside the allowed agent directories, after a preview and a confirmation. Every write is backed up under `.arnesa/backups/`, and `arnesa remove` restores the project. Use `--yes` to confirm files and `--allow <gate-id>` for a command that runs on its own.
+
+## `migrate`: move a project between runtimes
+
+`arnesa migrate --from claude-code --to codex` reads the project files of one runtime (never your user-level configuration) and writes the layout of another, on this machine only: no request, no process, no account. It prints what moves and what does not, with a reason for each, then asks before writing; the writes are backed up, `arnesa remove migrated-claude-code-to-codex` undoes them, and your source files are never changed. Existing files and servers are never overwritten, secrets are never copied (the report names the key), and permissions, sandbox settings and deny rules are not migrated. What it writes comes from your own files and is not scanned by Arnesa. `--from` may be left out when only one runtime has configuration in the project.
 
 ## Exit codes
 

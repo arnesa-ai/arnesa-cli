@@ -32,6 +32,7 @@ export function loadTable(raw: unknown): AdapterTable {
 
 /** Licence files and a provenance note, so an installed harness always carries its origin. */
 function provenance(source: CompileSource): OutputItem[] {
+  if (source.local) return [];
   const base = `.arnesa/licenses/${source.slug}`;
   const items: OutputItem[] = [];
   for (const [path, entry] of source.tree) {

@@ -1,8 +1,12 @@
 import { randomBytes } from 'node:crypto';
-import { existsSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { lstatSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { z } from 'zod';
+import { redact } from '../mcp/redact';
+import { oneLine } from './card';
 import { AddedSchema } from './merge';
+import { destinationProblem } from './paths';
+import { readIfExists } from './safe-write';
 
 export const LOCK_FILE = 'arnesa.lock';
 
@@ -55,11 +59,12 @@ export const InstallRecordSchema = z.strictObject({
   adapterVersion: z.number(),
   manifestHash: z.string(),
   /**
-   * Present only for a card (D67): the files came from the author's repository, not from Arnesa.
-   * The lock version stays 1; a client that predates this field refuses the whole file as invalid,
+   * `author_source` for a card (D67): the files came from the author's repository, not from Arnesa.
+   * `migrated` for `arnesa migrate`: the files were compiled from the user's own project files.
+   * The lock version stays 1; a client that predates a value refuses the whole file as invalid,
    * which is the safe answer for a lock it cannot fully understand.
    */
-  delivery: z.literal('author_source').optional(),
+  delivery: z.enum(['author_source', 'migrated']).optional(),
   files: z.array(FileRecordSchema),
   /** Directories the install created, in creation order; removal deletes them when empty. */
   createdDirs: z.array(z.string()),
@@ -78,6 +83,15 @@ export type Lock = z.infer<typeof LockSchema>;
 
 export class LockError extends Error {}
 
+/** The install recorded under `slug`; an own key only, so `constructor` or `__proto__` is never an install. */
+export const installOf = (lock: Lock | null, slug: string): InstallRecord | undefined =>
+  lock && Object.hasOwn(lock.installs, slug) ? lock.installs[slug] : undefined;
+
+/** The lock is a file in the project, so any text taken from it is hostile: one line, no secrets. */
+export const lockText = (value: string): string => redact(oneLine(value));
+
+const SLUG = /^[a-z0-9][a-z0-9._-]{0,63}$/;
+
 /** A path that stays inside the project: relative, no dot segments, no backslash, no NUL, no .git. */
 function insideProject(path: string): boolean {
   if (path.length === 0 || path.startsWith('/') || /^[A-Za-z]:/.test(path)) return false;
@@ -90,29 +104,43 @@ function insideProject(path: string): boolean {
 /** The lock is a file in the project, so a cloned repository can ship a crafted one: trust no path in it. */
 export function lockProblem(lock: Lock): string | null {
   for (const [name, install] of Object.entries(lock.installs)) {
+    if (!SLUG.test(name) || name !== install.harness.slug) return 'an install has an invalid name';
     if (!/^[0-9a-f]{12}$/.test(install.installId)) return `${name}: bad install id`;
     const backups = `.arnesa/backups/${install.installId}/`;
     for (const file of install.files) {
-      if (!insideProject(file.path)) return `${name}: unsafe path ${file.path}`;
+      // The allow-list of the write path: a crafted lock must not make `remove` read or delete `.env`.
+      if (!insideProject(file.path) || destinationProblem(file.path)) {
+        return `${name}: unsafe path ${lockText(file.path)}`;
+      }
       if (
         file.backup !== null &&
-        !(file.backup.startsWith(backups) && insideProject(file.backup))
+        !(
+          file.backup.startsWith(backups) &&
+          insideProject(file.backup) &&
+          !destinationProblem(file.backup)
+        )
       ) {
-        return `${name}: unsafe backup path for ${file.path}`;
+        return `${name}: unsafe backup path for ${lockText(file.path)}`;
       }
     }
     for (const dir of install.createdDirs) {
-      if (!insideProject(dir)) return `${name}: unsafe directory ${dir}`;
+      if (!insideProject(dir)) return `${name}: unsafe directory ${lockText(dir)}`;
     }
   }
   return null;
 }
 
 export function readLock(root: string): Lock | null {
-  const path = join(root, LOCK_FILE);
-  if (!existsSync(path)) return null;
   try {
-    const lock = LockSchema.parse(JSON.parse(readFileSync(path, 'utf8')));
+    lstatSync(join(root, LOCK_FILE));
+  } catch {
+    return null;
+  }
+  try {
+    // A link, FIFO or directory in place of the lock is not read: `null` here means it is not a plain file.
+    const bytes = readIfExists(root, LOCK_FILE);
+    if (!bytes) throw new Error('not a regular file');
+    const lock = LockSchema.parse(JSON.parse(bytes.toString('utf8')));
     const problem = lockProblem(lock);
     if (problem) throw new LockError(problem);
     return lock;
