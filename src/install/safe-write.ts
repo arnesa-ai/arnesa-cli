@@ -258,7 +258,7 @@ export class WriteTransaction {
  * anywhere on its path, a directory, a FIFO or a device. The project can be a cloned repository, so a
  * path that came from it must never read through a link or block on a pipe.
  */
-export function readIfExists(root: string, relPath: string): Buffer | null {
+export function readIfExists(root: string, relPath: string, maxBytes?: number): Buffer | null {
   if (diskProblem(root, relPath)) return null;
   const full = join(root, relPath);
   let fd: number;
@@ -272,7 +272,10 @@ export function readIfExists(root: string, relPath: string): Buffer | null {
     return null;
   }
   try {
-    return fstatSync(fd).isFile() ? readFileSync(fd) : null;
+    const stat = fstatSync(fd);
+    if (!stat.isFile()) return null;
+    if (maxBytes !== undefined && stat.size > maxBytes) return null;
+    return readFileSync(fd);
   } catch {
     return null;
   } finally {

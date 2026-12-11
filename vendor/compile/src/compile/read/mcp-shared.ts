@@ -4,7 +4,7 @@ import { narrowingKeys } from '../narrowing-fields';
 import { compareCodeUnit, utf8 } from '../safe';
 import { parseToml } from '../toml';
 import { canonicalPathForKind } from './canonical-paths';
-import { fileText, hasForgedArnesaMarker, isValidName } from './shared';
+import { fileText, hasForgedArnesaMarker, isValidName, safeKeyName } from './shared';
 import { classifyArgs, classifyCommand, classifySecret } from './secrets';
 import type { ProjectFiles, ReadContext, Reader } from './types';
 
@@ -156,7 +156,8 @@ function screenSecrets(
     screened = kept ? { ...rest, headers: kept } : rest;
   }
   const field = 'command' in server ? 'env' : 'headers';
-  for (const key of dropped) {
+  const displayed = [...new Set(dropped.map(safeKeyName))];
+  for (const key of displayed) {
     notices.push(
       secretNotice(entry, name, `${field} ${key} was not copied; set it in the target runtime.`),
     );
@@ -234,7 +235,8 @@ function collectServers(
       .filter((k) => !known.has(k))
       .sort(compareCodeUnit);
     if (extra.length > 0) {
-      notices.push(notConvertible(entry, name, `Field not carried over: ${extra.join(', ')}.`));
+      const displayed = [...new Set(extra.map(safeKeyName))];
+      notices.push(notConvertible(entry, name, `Field not carried over: ${displayed.join(', ')}.`));
     }
     const screened = screenSecrets(entry, name, parsed.server, patterns, notices);
     if (screened) servers.set(name, screened);

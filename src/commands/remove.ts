@@ -1,4 +1,4 @@
-import { existsSync, readdirSync, rmdirSync } from 'node:fs';
+import { existsSync, readdirSync, rmdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { EXIT } from '../exit';
 import { ApiError } from '../errors';
@@ -11,6 +11,7 @@ import {
   writeLock,
   type FileRecord,
 } from '../install/lock';
+import { forgetInstall, isTrusted, readRecord, recordInstall } from '../install/machine-record';
 import { removeBlock, unmergeJson } from '../install/merge';
 import { diskProblem, newInstallId, readIfExists, WriteTransaction } from '../install/safe-write';
 import { displayDiffLine } from '../mcp/redact';
@@ -44,6 +45,15 @@ export async function runRemove(_args: readonly string[], ctx: Ctx): Promise<num
   const record = installOf(lock, slug);
   if (!lock || !record)
     throw new ApiError(messages.notInstalled(slug), EXIT.failure, 'NOT_INSTALLED');
+
+  const machineTrusted = isTrusted(lock.projectId, slug, record, io.cwd);
+  if (!ctx.trustLock && !machineTrusted) {
+    throw new ApiError(
+      messages.lockNotFromMachine(slug),
+      EXIT.refused,
+      'LOCK_NOT_FROM_THIS_MACHINE',
+    );
+  }
 
   const installedCopy = (path: string) =>
     readIfExists(io.cwd, `.arnesa/backups/${record.installId}/installed/${path}`)?.toString(
@@ -107,11 +117,24 @@ export async function runRemove(_args: readonly string[], ctx: Ctx): Promise<num
     steps.push(step);
     virtual.set(f.path, step.kind === 'delete' ? null : step.bytes);
   }
-  if (steps.length > 0) {
+  const existingDirs = record.createdDirs.filter((dir) => {
+    const full = join(io.cwd, dir);
+    try {
+      return statSync(full).isDirectory();
+    } catch {
+      return false;
+    }
+  });
+  if (steps.length > 0 || existingDirs.length > 0) {
     io.err(messages.removeHeader(slug));
     const shown = new Set<string>();
     for (const s of steps) {
       const line = `  ${s.kind.padEnd(9)} ${lockText(s.path)}`;
+      if (!shown.has(line)) io.err(line);
+      shown.add(line);
+    }
+    for (const dir of existingDirs) {
+      const line = `  rmdir     ${lockText(dir)}`;
       if (!shown.has(line)) io.err(line);
       shown.add(line);
     }
@@ -123,7 +146,7 @@ export async function runRemove(_args: readonly string[], ctx: Ctx): Promise<num
       }
     }
   }
-  if ((steps.length > 0 || edited.length > 0) && !ctx.yes) {
+  if ((steps.length > 0 || edited.length > 0 || existingDirs.length > 0) && !ctx.yes) {
     const answer = await confirm(messages.removeQuestion, io.isTty);
     if (answer === null)
       throw new ApiError(messages.confirmationRequired, EXIT.confirmation, 'CONFIRMATION_REQUIRED');
@@ -151,6 +174,16 @@ export async function runRemove(_args: readonly string[], ctx: Ctx): Promise<num
       delete lock.installs[slug];
     }
     writeLock(io.cwd, lock);
+    const state = readRecord(lock.projectId);
+    if (stuck.size > 0) {
+      if (machineTrusted) {
+        const saved = recordInstall(lock.projectId, slug, record, io.cwd);
+        if (!saved.ok) io.err(messages.machineRecordUpdateFailed);
+      }
+    } else if (Object.hasOwn(state.installs, slug)) {
+      const res = forgetInstall(lock.projectId, slug);
+      if (!res.ok) io.err(messages.machineRecordUpdateFailed);
+    }
   } catch (error) {
     tx.rollback();
     throw error;

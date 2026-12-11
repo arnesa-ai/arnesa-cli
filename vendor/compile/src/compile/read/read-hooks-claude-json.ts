@@ -2,6 +2,7 @@ import type { Notice, TableEntry } from '../types';
 import { parseJsonSafe } from '@arnesa/phf';
 import { compareCodeUnit, utf8 } from '../safe';
 import { canonicalPathForKind } from './canonical-paths';
+import { safeKeyName } from './shared';
 import { classifyCommand, classifySecret } from './secrets';
 import type { ProjectFiles, Reader } from './types';
 
@@ -41,7 +42,6 @@ const HANDLER_KEYS = new Set([
   'if',
 ]);
 const MAX_DEPTH = 6;
-const KEY_NAME = /^[A-Za-z][A-Za-z0-9_-]{0,63}$/;
 
 /** The path of the first string under `value` that is a secret (`.headers.Authorization`), or null. Too deep counts as a secret. */
 function secretPath(
@@ -94,7 +94,7 @@ function onlyKeys(
   const kept: Record<string, unknown> = {};
   for (const [key, value] of Object.entries(source)) {
     if (allowed.has(key)) kept[key] = value;
-    else dropped.add(KEY_NAME.test(key) ? key : 'a field with an unusable name');
+    else dropped.add(safeKeyName(key));
   }
   return kept;
 }

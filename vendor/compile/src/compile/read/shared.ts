@@ -18,6 +18,12 @@ export function isValidName(name: string): boolean {
   return name !== '__proto__' && name !== 'constructor' && name !== 'prototype';
 }
 
+const KEY_NAME = /^[A-Za-z_][A-Za-z0-9_-]{0,63}$/;
+
+export function safeKeyName(key: string): string {
+  return KEY_NAME.test(key) ? key : 'a field with an unusable name';
+}
+
 /** True when any line looks like an Arnesa marker: a user file must not be able to forge an Arnesa block. */
 export function hasArnesaMarker(text: string): boolean {
   return lines(text).some((line) => MARKER_LINE.test(line));

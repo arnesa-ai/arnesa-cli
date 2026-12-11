@@ -7,6 +7,7 @@ import type { Ctx } from '../types';
 import type { CompileResponse } from '../wire';
 import { withClientGates } from './launch';
 import { newLock, writeLock, type FileRecord, type InstallRecord, type Lock } from './lock';
+import { recordInstall } from './machine-record';
 import { oneLine } from './card';
 import { buildPlan, manifestHashOf, type Plan, type PlanOptions } from './plan';
 import { isNewer } from './runtime';
@@ -202,6 +203,8 @@ export async function applyInstall(ctx: Ctx, input: ApplyInput): Promise<ApplyRe
     projectId = next.projectId;
     next.installs[slug] = record;
     writeLock(io.cwd, next);
+    const saved = recordInstall(projectId, slug, record, io.cwd);
+    if (!saved.ok) io.err(messages.machineRecordFailed);
   } catch (error) {
     tx.rollback();
     throw error;

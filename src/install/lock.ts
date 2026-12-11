@@ -1,4 +1,4 @@
-import { randomBytes } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
 import { lstatSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { z } from 'zod';
@@ -172,6 +172,13 @@ function stable(value: unknown): unknown {
     );
   }
   return value;
+}
+
+/** SHA-256 hex of an InstallRecord serialised with sorted keys, so key order does not matter. */
+export function entryDigest(record: InstallRecord): string {
+  return createHash('sha256')
+    .update(JSON.stringify(stable(record)))
+    .digest('hex');
 }
 
 export function writeLock(root: string, lock: Lock): void {

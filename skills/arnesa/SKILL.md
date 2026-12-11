@@ -51,7 +51,10 @@ Never invent a number, a harness name or a version. If the tool returned nothing
 - Ask before running any command that starts a process: hooks, local MCP servers and LSP servers each get their own separate question.
 - Never answer a CLI confirmation prompt on the user's behalf. The CLI asks the person at the terminal; that answer is theirs to give.
 - Never accept an MCP confirmation (elicitation) or an approval prompt on the user's behalf, and tell the user when a tool asked something.
-- Never add `--yes` (or `--allow`) to a command the user has not confirmed. If the CLI exits with code 3, it is waiting for a person: hand the command to the user and stop.
+- Never add `--yes`, `--allow` or `arnesa remove --trust-lock` to a command the user has not
+  confirmed; `--trust-lock` overrides the check that a lock entry was written by this machine,
+  so the user must say yes to that exact command. If the CLI exits with code 3, it is waiting
+  for a person: hand the command to the user and stop.
 - `arnesa doctor` uploads the agent configuration files it lists, only after the user agrees. Do not run it to "check first".
 
 ## Never ask for a credential

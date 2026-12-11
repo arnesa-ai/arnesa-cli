@@ -39,6 +39,8 @@ export const COMMAND_NAMES = Object.keys(COMMANDS);
 const OPTIONS = {
   json: { type: 'boolean' },
   yes: { type: 'boolean', short: 'y' },
+  // `arnesa remove --trust-lock` skips the machine-record check for one command.
+  'trust-lock': { type: 'boolean' },
   help: { type: 'boolean', short: 'h' },
   version: { type: 'boolean', short: 'v' },
   api: { type: 'string' },
@@ -110,6 +112,7 @@ export async function main(argv: readonly string[], terminal: CliIo): Promise<nu
     io,
     json,
     yes: values.yes === true,
+    trustLock: values['trust-lock'] === true,
     options: {
       runtime: values.runtime,
       model: values.model,

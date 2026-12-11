@@ -9,6 +9,7 @@ import {
   extractSourcePrefixAndSuffix,
   isValidName,
   hasForgedArnesaMarker,
+  safeKeyName,
 } from './shared';
 
 export function readAgentToml(
@@ -97,11 +98,12 @@ export function readAgentToml(
     );
     if (otherKeys.length > 0) {
       otherKeys.sort();
+      const displayed = [...new Set(otherKeys.map(safeKeyName))];
       notices.push({
         kind: entry.kind,
         component: stem,
         code: 'NOT_CONVERTIBLE',
-        message: `Field not carried over: ${otherKeys.join(', ')}`,
+        message: `Field not carried over: ${displayed.join(', ')}`,
       });
     }
 

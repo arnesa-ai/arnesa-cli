@@ -28,6 +28,7 @@ import { detectProfile } from '../profile';
 import type { Ctx } from '../types';
 import { CompileRequestSchema, CompileResponseSchema, type CompileResponse } from '../wire';
 import { redact, sanitizeForDisplay } from './redact';
+import { recordInstall } from '../install/machine-record';
 import { validateProjectRoot } from './project-root';
 import { buildWebUrl, type InstallHarnessInput, type ToolHandlerExtra } from './tools';
 import { fetchDescriptor, compileCard, cardNotice } from '../install/card';
@@ -488,6 +489,7 @@ export async function handleInstallMode(
 
   // Execute writes atomically with rollback on any failure
   const tx = new WriteTransaction(projectRoot, installId);
+  let recordNotice: string | undefined;
   try {
     const ignore = gitignoreWrite(projectRoot);
     if (ignore) tx.write(ignore.path, ignore.bytes);
@@ -549,6 +551,8 @@ export async function handleInstallMode(
     const next = lock ?? newLock();
     next.installs[slug] = record;
     writeLock(projectRoot, next);
+    const saved = recordInstall(next.projectId, slug, record, projectRoot);
+    if (!saved.ok) recordNotice = messages.machineRecordFailed;
 
     await reportSetup(ctx, {
       kind: 'install',
@@ -575,6 +579,7 @@ export async function handleInstallMode(
   ];
 
   const resultLines: string[] = [messages.installed(response.harness.name, written.length)];
+  if (recordNotice) resultLines.push(recordNotice);
   for (const w of written) {
     resultLines.push(`  installed: ${w}`);
   }

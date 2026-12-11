@@ -179,13 +179,19 @@ export const messages = {
   migratedBy: (slug: string) =>
     `Migrated by Arnesa as ${slug}; undo it with: arnesa remove ${slug}`,
   migrated: (count: number, slug: string) => `Migrated as ${slug}: ${count} file(s) written.`,
-  removeUsage: 'Usage: arnesa remove <harness> [--yes]',
+  removeUsage: 'Usage: arnesa remove <harness> [--yes] [--trust-lock] [--json]',
+  lockNotFromMachine: (slug: string) =>
+    `${slug}: this lock entry was not written by this machine, so arnesa remove will not restore anything from it. If you made this install yourself (another computer, a cleaned state folder, or CLI 0.4.0 or older), review the changes with: arnesa remove ${slug} --trust-lock`,
   notInstalled: (slug: string) => `${slug} is not installed in this project.`,
   editedIntro: 'These files changed since the install:',
   removeHeader: (slug: string) => `Remove ${slug}:`,
   removeQuestion: 'Make these changes?',
   removed: (slug: string) => `Removed ${slug}.`,
   eventFailed: 'Could not update your Arnesa account list. The install itself is complete.',
+  machineRecordFailed:
+    'Could not save the install record on this machine; arnesa remove will need --trust-lock for this entry.',
+  machineRecordUpdateFailed:
+    'Could not update the install record on this machine; an older copy of this lock entry may still be trusted here.',
   doctorNoFiles: 'No agent configuration files were found in this project.',
   doctorTooBig: (count: number, bytes: number) =>
     `Found ${count} files (${bytes} bytes). Doctor takes at most 200 files and 1 MiB.`,
@@ -316,17 +322,19 @@ export const commandHelp: Record<string, readonly string[]> = {
     'It lists every file it will delete, restore or edit, with a diff of each restore, and asks before writing.',
     'A file that changed since the install is shown as a diff too.',
     '',
-    'Usage: arnesa remove <harness> [--yes] [--json]',
+    'Usage: arnesa remove <harness> [--yes] [--trust-lock] [--json]',
     '',
     'Options:',
-    '  --yes    Remove without asking',
-    '  --json   Print the result as one JSON document',
+    '  --yes          Remove without asking',
+    '  --trust-lock   Act on a lock entry this machine did not write (the preview and the question stay)',
+    '  --json         Print the result as one JSON document',
     '',
     'Exit codes:',
     '  0  the harness was removed',
     '  1  the lock is invalid, or the harness is not installed in this project',
     '  2  wrong usage (a harness name is required)',
     '  3  confirmation is required and there is no terminal',
+    '  4  the lock entry was not written by this machine (see --trust-lock)',
   ],
   doctor: [
     'doctor — scan the agent configuration files of this project and show the findings.',

@@ -27,7 +27,7 @@ Requires Node.js 22 or newer.
 
 ## Safety of `install`
 
-The server response is treated as untrusted. Files are written only inside the allowed agent directories, after a preview and a confirmation. Every write is backed up under `.arnesa/backups/`, and `arnesa remove` restores the project. Use `--yes` to confirm files and `--allow <gate-id>` for a command that runs on its own.
+The server response is treated as untrusted. Files are written only inside the allowed agent directories, after a preview and a confirmation. Every write is backed up under `.arnesa/backups/`, and `arnesa remove` restores the project. `remove` only acts on entries this machine wrote; for an install made on another computer, by CLI 0.4.0 or older, or after the state folder was cleaned, use `arnesa remove <slug> --trust-lock` (the preview and the question stay). Use `--yes` to confirm files and `--allow <gate-id>` for a command that runs on its own.
 
 ## `migrate`: move a project between runtimes
 

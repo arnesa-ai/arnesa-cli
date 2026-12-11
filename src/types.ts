@@ -34,6 +34,8 @@ export interface Ctx {
   options: { runtime?: string; model?: string; markdown?: boolean; from?: string; to?: string };
   /** Command ids the user named with `--allow`. */
   allow: readonly string[];
+  /** True when the user passed `--trust-lock`, skipping the machine-record check in remove. */
+  trustLock: boolean;
   /** Positional arguments after the command name. */
   args: readonly string[];
   client(): HttpClient;
